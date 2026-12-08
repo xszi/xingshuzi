@@ -95,6 +95,12 @@ def rewrite_post_content():
 @xhs_submit_auth
 def push_post_draft(post_id):
     """把标题、配图和正文填到本机小红书编辑器，不生成封面、不保存、不发布。"""
+    if not current_app.config.get('XHS_PUSH_ENABLED'):
+        return jsonify({
+            'code': 503,
+            'msg': '推送草稿仅本地可用——它需要接管本机 Chrome，线上容器没有浏览器环境。请在本地开发服务上使用此功能，或把 XHS_PUSH_ENABLED=true 显式打开。'
+        }), 503
+
     post = db.session.get(XhsPost, post_id)
     if post is None:
         return jsonify({'code': 404, 'msg': '发布安排不存在'}), 404

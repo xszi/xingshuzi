@@ -22,6 +22,8 @@ services:
       - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
       - DASHSCOPE_MODEL=${DASHSCOPE_MODEL:-deepseek-v4.1-flash}
       - DASHSCOPE_BASE_URL=${DASHSCOPE_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      # 推送草稿（浏览器自动化）仅本地可用，线上容器无显示环境和浏览器，显式关闭
+      - XHS_PUSH_ENABLED=false
     networks:
       - xingshuzi-network
     volumes:

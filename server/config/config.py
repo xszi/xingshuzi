@@ -53,6 +53,8 @@ class Config:
         'XHS_PUSH_DIR',
         os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.xhs_push')
     )
+    # 推送草稿默认开启；线上容器请显式设 XHS_PUSH_ENABLED=false
+    XHS_PUSH_ENABLED = os.getenv('XHS_PUSH_ENABLED', 'true').lower() not in ('0', 'false', 'no', 'off')
 
     # 文案一键二创：阿里云百炼（DashScope）OpenAI 兼容接口
     DASHSCOPE_API_KEY = os.getenv('DASHSCOPE_API_KEY', '')
