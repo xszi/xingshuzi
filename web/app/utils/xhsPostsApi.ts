@@ -74,6 +74,21 @@ export async function fetchXhsMarkedWeekdays(): Promise<Set<Weekday>> {
   return weekdays
 }
 
+export interface XhsDraftPushResult {
+  status: 'filled' | 'need_login' | 'partial'
+  message: string
+  url: string
+  image_count: number
+}
+
+/** 只填充小红书编辑器（标题、配图、正文），不保存、不发布 */
+export function pushXhsPostDraft(postId: number, submitPassword: string) {
+  return api.post<{ code: number; msg: string; data: XhsDraftPushResult }>(
+    `/xhs-posts/${postId}/push-draft`,
+    { submit_password: submitPassword }
+  )
+}
+
 /** 保存发布内容（新 weekday 接口优先，旧 date 接口自动兼容） */
 export async function saveXhsPost(
   body: {

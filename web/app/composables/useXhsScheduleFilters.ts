@@ -27,7 +27,7 @@ export const parseXhsPeriod = (value: unknown): Period | null => {
   return PERIOD_VALUES.includes(s as Period) ? (s as Period) : null
 }
 
-/** 发布安排页筛选（周几 / 号几 / 时段），与 URL query 同步，刷新可保留 */
+/** 发布安排页筛选（号别 / 周几 / 时段），与 URL query 同步，刷新可保留 */
 export function useXhsScheduleFilters() {
   const route = useRoute()
   const router = useRouter()

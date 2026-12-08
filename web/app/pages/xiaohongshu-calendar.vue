@@ -5,32 +5,30 @@
       <NuxtLink to="/xhs-schedule" class="header-link">添加发布安排</NuxtLink>
     </div>
 
-    <div class="week-wrapper">
-      <XhsWeekdayPicker
-        :selected-weekday="weekday"
-        :marked-weekdays="markedWeekdays"
-        @select="handleWeekdaySelect"
-      />
-    </div>
-
-    <div class="schedule-panel">
-      <h3 class="schedule-title">{{ weekdayTitle }} 发布安排</h3>
-
-      <div v-if="loading" class="panel-loading">加载中...</div>
-
-      <el-tabs
-        v-else
-        v-model="student"
-        type="card"
-        class="student-tabs"
+    <el-tabs
+      v-model="student"
+      class="student-tabs"
+    >
+      <el-tab-pane
+        v-for="group in studentGroups"
+        :key="group.student"
+        :label="studentLabel(group.student)"
+        :name="group.student"
       >
-        <el-tab-pane
-          v-for="group in studentGroups"
-          :key="group.student"
-          :label="studentLabel(group.student)"
-          :name="group.student"
-        >
-          <div class="period-tabs-wrap">
+        <div class="week-wrapper">
+          <XhsWeekdayPicker
+            :selected-weekday="weekday"
+            :marked-weekdays="markedWeekdays"
+            @select="handleWeekdaySelect"
+          />
+        </div>
+
+        <div class="schedule-panel">
+          <h3 class="schedule-title">{{ studentLabel(group.student) }} · {{ weekdayTitle }} 发布安排</h3>
+
+          <div v-if="loading" class="panel-loading">加载中...</div>
+
+          <div v-else class="period-tabs-wrap">
             <div class="period-nav-scroll">
               <button
                 v-for="post in group.posts"
@@ -157,27 +155,80 @@
                   <p v-else class="view-text view-empty-block">暂无文案</p>
                 </div>
 
-                <div class="view-item">
-                  <span class="view-label">所挂商品</span>
-                  <div v-if="post.products && post.products.length" class="product-tags">
-                    <el-tag
-                      v-for="(prod, i) in post.products"
-                      :key="i"
-                      type="danger"
-                      effect="light"
-                      round
-                    >
-                      {{ prod }}
-                    </el-tag>
-                  </div>
-                  <p v-else class="view-text view-empty-block">暂无所挂商品</p>
-                </div>
               </div>
             </div>
           </div>
-        </el-tab-pane>
-      </el-tabs>
-    </div>
+
+          <div class="push-draft-footer">
+            <div class="push-draft-target">
+              <span>当前：{{ studentLabel(selectedPost.student) }} / {{ periodLabel(selectedPost.period) }}</span>
+              <span v-if="!canPushDraft" class="push-draft-reason">{{ pushDisabledReason }}</span>
+            </div>
+            <el-button
+              type="primary"
+              :disabled="!canPushDraft || pushing"
+              :loading="pushing"
+              @click="openPushDraftDialog"
+            >
+              推送草稿
+            </el-button>
+          </div>
+        </div>
+      </el-tab-pane>
+    </el-tabs>
+
+    <el-dialog
+      v-model="pushDialogVisible"
+      title="推送小红书草稿"
+      width="min(520px, 92vw)"
+      :show-close="!pushing"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!pushing"
+    >
+      <div v-if="pushTarget" class="push-dialog-target">
+        {{ weekdayTitle }} · {{ studentLabel(pushTarget.student) }} · {{ periodLabel(pushTarget.period) }}
+      </div>
+      <p class="push-dialog-tip">
+        会填到你已打开的小红书创作页：先逐张上传配图，再填写标题和正文。不会生成大字报封面，完成后仍需手动点击“存草稿”。
+      </p>
+
+      <el-form label-position="top" @submit.prevent>
+        <el-form-item v-if="needSubmitPassword" label="提交密码" required>
+          <el-input
+            v-model="submitPassword"
+            type="password"
+            placeholder="请输入提交密码"
+            show-password
+            :disabled="pushing"
+            @blur="rememberPassword"
+          />
+        </el-form-item>
+      </el-form>
+
+      <div v-if="pushing" class="push-progress">
+        正在逐张上传配图并填写内容，请勿重复操作或关闭浏览器...
+      </div>
+      <el-alert
+        v-if="pushResultMessage"
+        :title="pushResultMessage"
+        :type="pushAlertType"
+        :closable="false"
+        show-icon
+        class="push-result"
+      />
+
+      <template #footer>
+        <el-button :disabled="pushing" @click="pushDialogVisible = false">关闭</el-button>
+        <el-button
+          type="primary"
+          :loading="pushing"
+          :disabled="!canStartPush"
+          @click="handlePushDraft"
+        >
+          {{ pushStatus === 'filled' ? '填写完成' : '开始推送' }}
+        </el-button>
+      </template>
+    </el-dialog>
 
     <!-- 全屏配图预览 -->
     <ClientOnly>
@@ -261,7 +312,11 @@ import {
 } from '~/data/xhsStudents'
 import { extFromImageUrl, saveImageToDevice } from '~/utils/saveImage'
 import { type Weekday, weekdayLabel } from '~/utils/xhsWeekday'
-import { fetchXhsPostsByWeekday } from '~/utils/xhsPostsApi'
+import {
+  fetchXhsPostsByWeekday,
+  pushXhsPostDraft,
+  type XhsDraftPushResult
+} from '~/utils/xhsPostsApi'
 
 definePageMeta({
   layout: 'plain'
@@ -360,7 +415,7 @@ const emptyPostView = (student: Student, period: Period): PostView => ({
   products: []
 })
 
-// 号1～4 × 早中晚四时段始终展示，无数据时用空占位
+// 号别 × 五个时段始终展示，无数据时用空占位
 const studentGroups = computed(() =>
   studentOrder.map((student) => ({
     student,
@@ -372,6 +427,103 @@ const studentGroups = computed(() =>
     })
   }))
 )
+
+const selectedPost = computed<PostView>(() => {
+  const group = studentGroups.value.find((item) => item.student === student.value)
+  return group?.posts.find((item) => item.period === period.value)
+    || emptyPostView(student.value, period.value)
+})
+
+const canPushDraft = computed(() => {
+  const post = selectedPost.value
+  return Boolean(post.id > 0 && post.title.trim() && post.content.trim())
+})
+
+const pushDisabledReason = computed(() => {
+  const post = selectedPost.value
+  if (!post.id) return '当前时段暂无发布安排'
+  const missing = [
+    ['标题', post.title],
+    ['文案', post.content]
+  ].filter(([, value]) => !value.trim()).map(([label]) => label)
+  return missing.length ? `请先补充：${missing.join('、')}` : ''
+})
+
+type PushStatus = '' | XhsDraftPushResult['status'] | 'error'
+
+const pushDialogVisible = ref(false)
+const pushTarget = ref<PostView | null>(null)
+const pushing = ref(false)
+const pushStatus = ref<PushStatus>('')
+const pushResultMessage = ref('')
+const needSubmitPassword = ref(false)
+const { submitPassword, rememberPassword } = useXhsSubmitPassword()
+
+const canStartPush = computed(() => Boolean(
+  pushTarget.value
+  && !pushing.value
+  && pushStatus.value !== 'filled'
+  && (!needSubmitPassword.value || submitPassword.value.trim())
+))
+
+const pushAlertType = computed<'success' | 'warning' | 'error' | 'info'>(() => {
+  if (pushStatus.value === 'filled') return 'success'
+  if (pushStatus.value === 'need_login' || pushStatus.value === 'partial') return 'warning'
+  if (pushStatus.value === 'error') return 'error'
+  return 'info'
+})
+
+const openPushDraftDialog = async () => {
+  if (!canPushDraft.value) {
+    ElMessage.warning(pushDisabledReason.value)
+    return
+  }
+  const current = selectedPost.value
+  pushTarget.value = { ...current, images: [...current.images] }
+  pushDialogVisible.value = true
+  pushStatus.value = ''
+  pushResultMessage.value = ''
+  needSubmitPassword.value = !submitPassword.value.trim()
+}
+
+const handlePushDraft = async () => {
+  if (!pushTarget.value || pushing.value) return
+  if (needSubmitPassword.value && !submitPassword.value.trim()) {
+    ElMessage.warning('请输入提交密码')
+    return
+  }
+
+  pushing.value = true
+  pushStatus.value = ''
+  pushResultMessage.value = ''
+  rememberPassword()
+  try {
+    const res = await pushXhsPostDraft(
+      pushTarget.value.id,
+      submitPassword.value.trim()
+    )
+    const result = res.data
+    pushStatus.value = result.status
+    pushResultMessage.value = result.message
+    if (result.status === 'filled') {
+      ElMessage.success('草稿内容已填好，请在浏览器中手动保存')
+    } else {
+      ElMessage.warning(result.message)
+    }
+  } catch (error: any) {
+    const message = error?.data?.msg || error?.message || '推送失败，请稍后重试'
+    if (error?.status === 403) {
+      needSubmitPassword.value = true
+      pushResultMessage.value = '提交密码错误或缺失，请重新输入后重试'
+    } else {
+      pushResultMessage.value = message
+    }
+    pushStatus.value = 'error'
+    ElMessage.error(message)
+  } finally {
+    pushing.value = false
+  }
+}
 
 // 点击复制文本（标题 / 文案）
 const copyText = async (text: string, label: string) => {
@@ -521,7 +673,7 @@ onUnmounted(() => {
 
 useSEO({
   title: '发小红书安排',
-  description: '查看小红书发布安排，按周一至周日选择，为 号1 / 号2 / 号3 / 号4 分别展示早上、中午、傍晚、晚上四个时段的发布内容。'
+  description: '查看小红书发布安排，按号别、周一至周日和早上、中午、初晚、中晚、深晚五个时段筛选。'
 })
 </script>
 
@@ -574,6 +726,59 @@ useSEO({
   padding: 1.5rem 2rem 2rem;
   border-radius: 12px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+}
+
+.push-draft-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #eef0f7;
+}
+
+.push-draft-target {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  color: #667085;
+  font-size: 0.9rem;
+}
+
+.push-draft-reason {
+  color: #e6a23c;
+}
+
+.push-dialog-target {
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: #f5f6fa;
+  color: #4d5566;
+  font-weight: 600;
+}
+
+.push-dialog-tip {
+  margin: 0.85rem 0 1.1rem;
+  color: #667085;
+  font-size: 0.88rem;
+  line-height: 1.7;
+}
+
+.push-progress {
+  margin-top: 0.5rem;
+  color: #667eea;
+  font-size: 0.9rem;
+}
+
+.push-result {
+  margin-top: 1rem;
+}
+
+.push-result :deep(.el-alert__title) {
+  line-height: 1.6;
+  white-space: normal;
 }
 
 .schedule-title {
@@ -734,12 +939,6 @@ useSEO({
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
-}
-
-.product-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
 }
 
 .thumb-wrap {
@@ -958,12 +1157,49 @@ useSEO({
 }
 
 .student-tabs > :deep(.el-tabs__header) {
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
+  padding: 8px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+}
+
+.student-tabs > :deep(.el-tabs__header .el-tabs__nav-wrap::after),
+.student-tabs > :deep(.el-tabs__header .el-tabs__active-bar) {
+  display: none;
+}
+
+.student-tabs > :deep(.el-tabs__header .el-tabs__nav) {
+  display: flex;
+  width: 100%;
+  gap: 8px;
 }
 
 .student-tabs > :deep(.el-tabs__header .el-tabs__item) {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: #606266;
   font-size: 1.05rem;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 48px;
+  text-align: center;
+  transition: color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+.student-tabs > :deep(.el-tabs__header .el-tabs__item:hover) {
+  color: #5367d9;
+  background: #f5f6ff;
+}
+
+.student-tabs > :deep(.el-tabs__header .el-tabs__item.is-active),
+.student-tabs > :deep(.el-tabs__header .el-tabs__item.is-active:hover) {
+  color: #fff;
+  background: linear-gradient(135deg, #667eea, #7c8cf8);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.25);
 }
 
 @keyframes fadeIn {
@@ -1027,7 +1263,12 @@ useSEO({
     aspect-ratio: 1 / 1;
   }
 
-  /* 号1-4 标签：隐藏箭头，支持手指滑动 */
+  /* 号别标签：隐藏箭头，支持手指滑动 */
+  .student-tabs > :deep(.el-tabs__header) {
+    padding: 6px;
+    border-radius: 12px;
+  }
+
   .student-tabs > :deep(.el-tabs__nav-prev),
   .student-tabs > :deep(.el-tabs__nav-next) {
     display: none;
@@ -1052,8 +1293,18 @@ useSEO({
   }
 
   .student-tabs > :deep(.el-tabs__nav) {
+    width: max-content;
+    gap: 4px;
     white-space: nowrap;
     transform: none !important;
+  }
+
+  .student-tabs > :deep(.el-tabs__header .el-tabs__item) {
+    flex: 0 0 80px;
+    height: 44px;
+    padding: 0 8px;
+    font-size: 0.9rem;
+    line-height: 44px;
   }
 
   .period-nav-item {

@@ -2,12 +2,14 @@ import os
 import json
 import uuid
 from datetime import datetime
+from pathlib import Path
 from flask import Blueprint, jsonify, request, current_app
 from werkzeug.utils import secure_filename
 from app import db
 from app.models.xhs_post import XhsPost, PERIODS, STUDENTS, PRODUCTS, WEEKDAYS
 from app.utils.auth import admin_required, xhs_submit_auth
 from app.utils.uploads import build_upload_url, normalize_upload_url
+from app.services.xhs_draft_publisher import XhsError, prepare_images, push_draft
 
 xhs_posts_bp = Blueprint('xhs_posts', __name__)
 
@@ -53,6 +55,50 @@ def upload_image():
     url = build_upload_url(base_url, rel_path)
 
     return jsonify({'code': 200, 'msg': '上传成功', 'data': {'url': url}})
+
+
+@xhs_posts_bp.route('/<int:post_id>/push-draft', methods=['POST'])
+@xhs_submit_auth
+def push_post_draft(post_id):
+    """把标题、配图和正文填到本机小红书编辑器，不生成封面、不保存、不发布。"""
+    post = db.session.get(XhsPost, post_id)
+    if post is None:
+        return jsonify({'code': 404, 'msg': '发布安排不存在'}), 404
+
+    missing = [
+        label for label, value in (
+            ('标题', post.title),
+            ('文案', post.content),
+        )
+        if not (value or '').strip()
+    ]
+    if missing:
+        return jsonify({'code': 400, 'msg': f'请先补充：{"、".join(missing)}'}), 400
+
+    try:
+        work_dir = Path(current_app.config['XHS_PUSH_DIR']) / uuid.uuid4().hex
+        post_data = post.to_dict()
+        images = prepare_images(
+            post_data['images'],
+            work_dir,
+            Path(current_app.config['UPLOAD_FOLDER']),
+        )
+        result = push_draft(
+            images,
+            post.title,
+            post.content,
+            profile_dir=Path(current_app.config['XHS_PROFILE_DIR']),
+            cdp_endpoint=current_app.config['XHS_CDP_ENDPOINT'],
+            chrome_bin=current_app.config['XHS_CHROME_BIN'],
+        )
+        return jsonify({'code': 200, 'msg': result['message'], 'data': result})
+    except ValueError as exc:
+        return jsonify({'code': 400, 'msg': str(exc)}), 400
+    except XhsError as exc:
+        return jsonify({'code': 500, 'msg': str(exc)}), 500
+    except Exception as exc:
+        current_app.logger.exception('推送小红书草稿失败')
+        return jsonify({'code': 500, 'msg': f'推送失败：{type(exc).__name__}'}), 500
 
 
 @xhs_posts_bp.route('', methods=['GET'])

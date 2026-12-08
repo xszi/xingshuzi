@@ -5,4 +5,6 @@ flask-cors
 python-dotenv
 flask-jwt-extended
 cryptography
+Pillow
+playwright
 

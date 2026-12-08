@@ -36,3 +36,18 @@ class Config:
     # 允许的图片扩展名
     ALLOWED_IMAGE_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'}
 
+    # 小红书草稿推送：优先连接已有 Chrome，否则使用当前项目独立登录目录
+    XHS_CDP_ENDPOINT = os.getenv('XHS_CDP_ENDPOINT', 'http://127.0.0.1:9222')
+    XHS_CHROME_BIN = os.getenv(
+        'XHS_CHROME_BIN',
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+    )
+    XHS_PROFILE_DIR = os.getenv(
+        'XHS_PROFILE_DIR',
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.xhs_profile')
+    )
+    XHS_PUSH_DIR = os.getenv(
+        'XHS_PUSH_DIR',
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.xhs_push')
+    )
+

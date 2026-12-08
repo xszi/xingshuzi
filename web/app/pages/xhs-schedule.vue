@@ -42,7 +42,7 @@
             </el-select>
           </el-form-item>
 
-          <el-form-item label="号几" required>
+          <el-form-item label="号别" required>
             <el-select v-model="student" placeholder="选择账号" class="field-full">
               <el-option
                 v-for="opt in STUDENT_TABS"
@@ -118,22 +118,6 @@
             :before-upload="beforeUpload"
             :http-request="doUpload"
           />
-        </el-form-item>
-
-        <el-form-item label="所挂商品（选填，可多选）">
-          <el-select
-            v-model="form.products"
-            multiple
-            placeholder="请选择所挂商品"
-            class="field-full"
-          >
-            <el-option
-              v-for="opt in productOptions"
-              :key="opt"
-              :label="opt"
-              :value="opt"
-            />
-          </el-select>
         </el-form-item>
 
         <el-form-item label="文案">

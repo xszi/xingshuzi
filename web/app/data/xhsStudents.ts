@@ -4,10 +4,10 @@ export type Student = 'a' | 'b' | 'c' | 'd'
 export const STUDENT_ORDER: Student[] = ['a', 'b', 'c', 'd']
 
 export const STUDENT_LABELS: Record<Student, string> = {
-  a: '号1',
-  b: '号2',
-  c: '号3',
-  d: '号4'
+  a: '考研',
+  b: '四六级',
+  c: '考公',
+  d: '测品'
 }
 
 export const studentLabel = (s: string) =>
