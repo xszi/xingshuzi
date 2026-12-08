@@ -7,7 +7,6 @@ from flask import Blueprint, jsonify, request, current_app
 from werkzeug.utils import secure_filename
 from app import db
 from app.models.xhs_post import XhsPost, PERIODS, STUDENTS, PRODUCTS, WEEKDAYS
-from app.models.xhs_push_queue import XhsPushQueue, STATUS_PENDING, STATUS_PULLED, STATUS_DONE, STATUS_FAILED
 from app.utils.auth import admin_required, xhs_submit_auth
 from app.utils.uploads import build_upload_url, normalize_upload_url
 from app.services.xhs_draft_publisher import XhsError, prepare_images, push_draft
@@ -95,7 +94,11 @@ def rewrite_post_content():
 @xhs_posts_bp.route('/<int:post_id>/push-draft', methods=['POST'])
 @xhs_submit_auth
 def push_post_draft(post_id):
-    """推送草稿：本地直接调 Playwright，线上自动入队等待本地客户端拉取。"""
+    """推送草稿：直接在服务端本机用 Playwright 调起浏览器。
+
+    仅本地开发环境可用（XHS_PUSH_ENABLED=true + 有 Chromium + 有带调试端口的 Chrome profile）。
+    线上容器默认关闭：docker-compose 显式设 XHS_PUSH_ENABLED=false。
+    """
     post = db.session.get(XhsPost, post_id)
     if post is None:
         return jsonify({'code': 404, 'msg': '发布安排不存在'}), 404
@@ -110,18 +113,12 @@ def push_post_draft(post_id):
     if missing:
         return jsonify({'code': 400, 'msg': f'请先补充：{"、".join(missing)}'}), 400
 
-    # 线上无浏览器环境，自动入队，本地客户端拉取执行
     if not current_app.config.get('XHS_PUSH_ENABLED'):
-        queue_item = _enqueue(post, request)
-        db.session.add(queue_item)
-        db.session.commit()
         return jsonify({
-            'code': 202,
-            'msg': '已入队，等待本地客户端拉取执行（浏览器自动化仅本地可用）',
-            'data': {'queue_id': queue_item.id, 'status': queue_item.status}
-        }), 202
+            'code': 503,
+            'msg': '推送草稿仅本地开发可用——它需要在本机跑 Playwright 接管 Chrome。请在本地用 python run.py 启动服务，或在 docker-compose 显式设 XHS_PUSH_ENABLED=true（容器内还要有 Chromium + 有头显示环境）。'
+        }), 503
 
-    # 本地直接调 Playwright
     try:
         work_dir = Path(current_app.config['XHS_PUSH_DIR']) / uuid.uuid4().hex
         post_data = post.to_dict()
@@ -146,132 +143,6 @@ def push_post_draft(post_id):
     except Exception as exc:
         current_app.logger.exception('推送小红书草稿失败')
         return jsonify({'code': 500, 'msg': f'推送失败：{type(exc).__name__}'}), 500
-
-
-# ────────────────────── 推送队列管理 ──────────────────────
-
-def _enqueue(post, request) -> XhsPushQueue:
-    """把发布安排快照入队，返回新对象（未 commit）。"""
-    snapshot = post.to_dict()
-    item = XhsPushQueue(
-        post_id=post.id,
-        title=(snapshot.get('title') or '').strip(),
-        content=(snapshot.get('content') or '').strip(),
-        images=json.dumps(snapshot.get('images') or [], ensure_ascii=False),
-        status=STATUS_PENDING,
-        created_by=request.headers.get('X-User', '') or '',
-    )
-    return item
-
-
-@xhs_posts_bp.route('/<int:post_id>/enqueue-push', methods=['POST'])
-@xhs_submit_auth
-def enqueue_push(post_id):
-    """显式入队（Web 前端按钮调用；push-draft 在线上自动走这里）。"""
-    post = db.session.get(XhsPost, post_id)
-    if post is None:
-        return jsonify({'code': 404, 'msg': '发布安排不存在'}), 404
-
-    missing = [
-        label for label, value in (
-            ('标题', post.title),
-            ('文案', post.content),
-        )
-        if not (value or '').strip()
-    ]
-    if missing:
-        return jsonify({'code': 400, 'msg': f'请先补充：{"、".join(missing)}'}), 400
-
-    item = _enqueue(post, request)
-    db.session.add(item)
-    db.session.commit()
-    return jsonify({
-        'code': 200,
-        'msg': '已入队，本地客户端拉取后执行',
-        'data': item.to_dict,
-    })
-
-
-@xhs_posts_bp.route('/push-next', methods=['GET'])
-def fetch_next_push():
-    """本地客户端拉取下一条 pending 任务，标记为 pulled。"""
-    worker = request.headers.get('X-Worker', 'unknown')
-    item = (
-        XhsPushQueue.query
-        .filter_by(status=STATUS_PENDING)
-        .order_by(XhsPushQueue.created_at.asc())
-        .first()
-    )
-    if item is None:
-        return jsonify({'code': 204, 'msg': '队列为空', 'data': None}), 204
-
-    item.status = STATUS_PULLED
-    item.worker = worker
-    item.pulled_at = datetime.utcnow()
-    db.session.commit()
-    return jsonify({'code': 200, 'msg': 'ok', 'data': item.to_dict})
-
-
-@xhs_posts_bp.route('/push-complete/<int:queue_id>', methods=['POST'])
-def complete_push(queue_id):
-    """本地客户端汇报执行结果。
-
-    请求体: { "status": "done" | "failed", "message": "..." }
-    """
-    item = db.session.get(XhsPushQueue, queue_id)
-    if item is None:
-        return jsonify({'code': 404, 'msg': '任务不存在'}), 404
-
-    body = request.get_json(silent=True) or {}
-    status = body.get('status', STATUS_DONE)
-    message = (body.get('message') or '').strip() or None
-
-    if status not in (STATUS_DONE, STATUS_FAILED):
-        return jsonify({'code': 400, 'msg': f'status 仅支持 {STATUS_DONE}/{STATUS_FAILED}'}), 400
-
-    item.status = status
-    item.message = message
-    item.done_at = datetime.utcnow()
-    db.session.commit()
-    return jsonify({'code': 200, 'msg': 'ok', 'data': item.to_dict})
-
-
-@xhs_posts_bp.route('/push-queue', methods=['GET'])
-def list_push_queue():
-    """查看队列（支持 status 筛选）。"""
-    status_filter = request.args.get('status', '').strip()
-    query = XhsPushQueue.query.order_by(XhsPushQueue.created_at.desc())
-    if status_filter:
-        query = query.filter_by(status=status_filter)
-    items = query.limit(100).all()
-    return jsonify({
-        'code': 200,
-        'msg': 'ok',
-        'data': [it.to_dict for it in items],
-    })
-
-
-@xhs_posts_bp.route('/push-queue/<int:queue_id>/retry', methods=['POST'])
-def retry_push(queue_id):
-    """把失败/完成的任务重置回 pending，让本地客户端重新拉。"""
-    item = db.session.get(XhsPushQueue, queue_id)
-    if item is None:
-        return jsonify({'code': 404, 'msg': '任务不存在'}), 404
-
-    item.status = STATUS_PENDING
-    item.message = None
-    item.worker = None
-    item.pulled_at = None
-    item.done_at = None
-    db.session.commit()
-    return jsonify({'code': 200, 'msg': '已重置为待执行', 'data': item.to_dict})
-
-
-@xhs_posts_bp.route('/push-queue/<int:queue_id>', methods=['DELETE'])
-def delete_push_queue(queue_id):
-    db.session.delete(db.session.get(XhsPushQueue, queue_id))
-    db.session.commit()
-    return jsonify({'code': 200, 'msg': '已删除'})
 
 
 @xhs_posts_bp.route('', methods=['GET'])
