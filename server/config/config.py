@@ -51,3 +51,11 @@ class Config:
         os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.xhs_push')
     )
 
+    # 文案一键二创：阿里云百炼（DashScope）OpenAI 兼容接口
+    DASHSCOPE_API_KEY = os.getenv('DASHSCOPE_API_KEY', '')
+    DASHSCOPE_MODEL = os.getenv('DASHSCOPE_MODEL', '')
+    DASHSCOPE_BASE_URL = os.getenv(
+        'DASHSCOPE_BASE_URL',
+        'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    )
+

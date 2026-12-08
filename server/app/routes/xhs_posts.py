@@ -10,6 +10,11 @@ from app.models.xhs_post import XhsPost, PERIODS, STUDENTS, PRODUCTS, WEEKDAYS
 from app.utils.auth import admin_required, xhs_submit_auth
 from app.utils.uploads import build_upload_url, normalize_upload_url
 from app.services.xhs_draft_publisher import XhsError, prepare_images, push_draft
+from app.services.xhs_rewrite import (
+    DEFAULT_MODELS,
+    RewriteError,
+    rewrite_content as rewrite_copy,
+)
 
 xhs_posts_bp = Blueprint('xhs_posts', __name__)
 
@@ -55,6 +60,35 @@ def upload_image():
     url = build_upload_url(base_url, rel_path)
 
     return jsonify({'code': 200, 'msg': '上传成功', 'data': {'url': url}})
+
+
+@xhs_posts_bp.route('/rewrite-content', methods=['POST'])
+def rewrite_post_content():
+    """根据提示词调用百炼 DeepSeek 改写文案，不落库，仅返回结果。"""
+    data = request.get_json(silent=True) or {}
+    content = (data.get('content') or '').strip()[:1000]
+    prompt = (data.get('prompt') or '').strip()[:500]
+    if not content:
+        return jsonify({'code': 400, 'msg': '请先填写文案'}), 400
+    if not prompt:
+        return jsonify({'code': 400, 'msg': '请填写二创提示词'}), 400
+
+    model = (current_app.config.get('DASHSCOPE_MODEL') or '').strip()
+    try:
+        result = rewrite_copy(
+            content,
+            prompt,
+            api_key=current_app.config.get('DASHSCOPE_API_KEY', ''),
+            models=(model,) if model else DEFAULT_MODELS,
+            base_url=current_app.config.get('DASHSCOPE_BASE_URL'),
+        )
+    except RewriteError as exc:
+        return jsonify({'code': 500, 'msg': str(exc)}), 500
+    except Exception as exc:
+        current_app.logger.exception('文案二创失败')
+        return jsonify({'code': 500, 'msg': f'二创失败：{type(exc).__name__}'}), 500
+
+    return jsonify({'code': 200, 'msg': 'success', 'data': result})
 
 
 @xhs_posts_bp.route('/<int:post_id>/push-draft', methods=['POST'])

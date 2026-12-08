@@ -120,7 +120,22 @@
           />
         </el-form-item>
 
-        <el-form-item label="文案">
+        <el-form-item>
+          <template #label>
+            <div class="content-label">
+              <span>文案</span>
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                :loading="rewriting"
+                :disabled="!form.content.trim()"
+                @click="openRewriteDialog"
+              >
+                一键二创
+              </el-button>
+            </div>
+          </template>
           <el-input
             v-model="form.content"
             type="textarea"
@@ -146,6 +161,37 @@
         </div>
       </el-form>
     </el-card>
+
+    <el-dialog
+      v-model="rewriteVisible"
+      title="一键二创"
+      width="min(560px, 92vw)"
+      :show-close="!rewriting"
+      :close-on-click-modal="!rewriting"
+      :close-on-press-escape="!rewriting"
+    >
+      <p class="rewrite-tip">基于当前文案生成新版本，生成后会直接替换文案框，核对无误后再提交。</p>
+      <el-input
+        v-model="rewritePrompt"
+        type="textarea"
+        :autosize="{ minRows: 3, maxRows: 6 }"
+        maxlength="200"
+        show-word-limit
+        placeholder="例如：改写成更口语、更有情绪的开头，保留结尾的话题标签"
+        :disabled="rewriting"
+      />
+      <template #footer>
+        <el-button :disabled="rewriting" @click="rewriteVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="rewriting"
+          :disabled="!rewritePrompt.trim()"
+          @click="doRewrite"
+        >
+          确定
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -200,6 +246,9 @@ const {
 const saving = ref(false)
 const slotLoading = ref(false)
 const uploading = ref(false)
+const rewriting = ref(false)
+const rewriteVisible = ref(false)
+const rewritePrompt = ref('')
 
 interface FormState {
   id: number | null
@@ -311,8 +360,37 @@ const doUpload = async (option: any) => {
   }
 }
 
-const handleSubmit = async () => {
-  if (!requireSubmitPassword()) return
+const openRewriteDialog = () => {
+  if (!form.content.trim()) {
+    ElMessage.warning('请先填写文案')
+    return
+  }
+  rewriteVisible.value = true
+}
+
+const doRewrite = async () => {
+  if (!rewritePrompt.value.trim() || rewriting.value) return
+  rewriting.value = true
+  try {
+    const res = await publicApi.post<any>('/xhs-posts/rewrite-content', {
+      content: form.content,
+      prompt: rewritePrompt.value.trim()
+    })
+    if (res.code === 200 && res.data?.content) {
+      form.content = res.data.content
+      rewriteVisible.value = false
+      ElMessage.success('已生成二创文案，请核对后提交')
+    } else {
+      ElMessage.error(res.msg || '二创失败')
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.data?.msg || '二创失败，请稍后重试')
+  } finally {
+    rewriting.value = false
+  }
+}
+
+const handleSubmit = async () => {  if (!requireSubmitPassword()) return
   saving.value = true
   rememberPassword()
   try {
@@ -345,6 +423,20 @@ const handleSubmit = async () => {
 </script>
 
 <style scoped>
+.content-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.rewrite-tip {
+  margin: 0 0 0.75rem;
+  color: #909399;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
 .schedule-page {
   max-width: 960px;
   width: 100%;
