@@ -18,6 +18,10 @@ services:
       - SECRET_KEY=${SECRET_KEY}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
       - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-http://120.76.247.123:5001}
+      # 文案一键二创：阿里云百炼
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
+      - DASHSCOPE_MODEL=${DASHSCOPE_MODEL:-deepseek-v4.1-flash}
+      - DASHSCOPE_BASE_URL=${DASHSCOPE_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
     networks:
       - xingshuzi-network
     volumes:
