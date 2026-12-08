@@ -379,10 +379,20 @@ class XhsSession:
             raise XhsError('小红书发布页加载超时，请在浏览器中检查页面后重试')
 
         uploaded = 0
-        for path in images:
-            self._upload_one(page, path, uploaded + 1)
-            uploaded += 1
-        uploaded_text = f'已逐张上传 {uploaded} 张配图' if uploaded else '当前安排没有配图'
+        if images:
+            file_input = self._first_attached(page, FILE_INPUT_SELECTORS, 30000)
+            if file_input is None:
+                raise XhsError('没找到图片上传入口，可能页面已改版；浏览器已保留，可手动上传')
+            file_input.set_input_files([str(p) for p in images])
+            deadline = time.time() + 90
+            expected = len(images)
+            while time.time() < deadline:
+                if self._image_count(page) >= expected:
+                    break
+                page.wait_for_timeout(400)
+            actual = self._image_count(page)
+            uploaded = actual
+        uploaded_text = f'已一次性上传 {uploaded} 张配图' if uploaded else '当前安排没有配图'
 
         title_element = self._first(page, TITLE_SELECTORS, 90000 if images else 3000)
         if title_element is None:

@@ -123,3 +123,16 @@ def ensure_app_settings_schema(db):
     except Exception as e:
         db.session.rollback()
         print(f'[migrate] app_settings check failed: {e}')
+
+
+def ensure_xhs_push_queue_schema(db):
+    """确保推送草稿队列表存在。"""
+    try:
+        from app.models.xhs_push_queue import XhsPushQueue  # noqa: F401
+        inspector = inspect(db.engine)
+        if 'xhs_push_queue' not in inspector.get_table_names():
+            db.create_all()
+            print('[migrate] Created table xhs_push_queue')
+    except Exception as e:
+        db.session.rollback()
+        print(f'[migrate] xhs_push_queue check failed: {e}')

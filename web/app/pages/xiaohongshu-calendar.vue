@@ -164,14 +164,24 @@
               <span>当前：{{ studentLabel(selectedPost.student) }} / {{ periodLabel(selectedPost.period) }}</span>
               <span v-if="!canPushDraft" class="push-draft-reason">{{ pushDisabledReason }}</span>
             </div>
-            <el-button
-              type="primary"
-              :disabled="!canPushDraft || pushing"
-              :loading="pushing"
-              @click="openPushDraftDialog"
-            >
-              推送草稿
-            </el-button>
+            <div class="push-draft-actions">
+              <a
+                href="/push-client.py"
+                class="push-download-link"
+                :download="'push-client.py'"
+                title="下载到本地，在 Mac 上用 python3 push-client.py --server 后端地址 启动"
+              >
+                ⬇ 下载本地客户端
+              </a>
+              <el-button
+                type="primary"
+                :disabled="!canPushDraft || pushing"
+                :loading="pushing"
+                @click="openPushDraftDialog"
+              >
+                推送草稿
+              </el-button>
+            </div>
           </div>
         </div>
       </el-tab-pane>
@@ -749,6 +759,29 @@ useSEO({
 
 .push-draft-reason {
   color: #e6a23c;
+}
+
+.push-draft-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.push-download-link {
+  color: #6366f1;
+  font-size: 0.85rem;
+  text-decoration: none;
+  white-space: nowrap;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #c7d2fe;
+  border-radius: 6px;
+  background: #f5f3ff;
+  transition: all 0.2s;
+}
+
+.push-download-link:hover {
+  background: #ede9fe;
+  color: #4f46e5;
 }
 
 .push-dialog-target {
