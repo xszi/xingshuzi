@@ -1,8 +1,11 @@
 import os
+from pathlib import Path
 from urllib.parse import quote_plus
 from dotenv import load_dotenv
 
-load_dotenv()
+# 显式指向 server/.env，不依赖启动时的工作目录
+_ENV_PATH = Path(__file__).resolve().parent.parent / '.env'
+load_dotenv(_ENV_PATH)
 
 class Config:
     # MySQL Database Configuration
