@@ -202,53 +202,23 @@ class XhsSession:
         return False
 
     def _launch(self, playwright):
-        # 优先挂到参考项目或本工具已经打开的 Chrome，复用登录态，只新增标签页。
+        """只接管用户已打开的 Chrome（CDP 调试端口）。不再新开 Chrome 窗口。
+
+        原因：新开的 Chrome 用独立 profile，和用户自己 Chrome 的登录态完全隔离，
+        反而让用户误判"为什么又弹一个扫码"。我们的目标是填到用户当前打开的那个创作页里。
+        """
+        hint = (
+            f'Playwright 没连上你的 Chrome 调试端口 {self.cdp_endpoint}。\n'
+            '请先完全退出 Chrome，再用下面这条命令重新启动（可直接复制到终端执行）：\n'
+            f'  open -na "Google Chrome" --args --remote-debugging-port={urlsplit(self.cdp_endpoint).port or 9222}\n'
+            '然后在 Chrome 里打开小红书创作页，再回日历点"推送草稿"。'
+        )
         try:
             browser = playwright.chromium.connect_over_cdp(self.cdp_endpoint)
-            context = browser.contexts[0] if browser.contexts else browser.new_context()
-            return context, browser
-        except Exception:
-            pass
-
-        self.profile_dir.mkdir(parents=True, exist_ok=True)
-        if Path(self.chrome_bin).is_file():
-            port = urlsplit(self.cdp_endpoint).port or 9222
-            try:
-                subprocess.Popen(
-                    [
-                        self.chrome_bin,
-                        f'--user-data-dir={self.profile_dir}',
-                        f'--remote-debugging-port={port}',
-                        '--no-first-run',
-                        '--no-default-browser-check',
-                        '--disable-blink-features=AutomationControlled',
-                        '--start-maximized',
-                        'about:blank',
-                    ],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    start_new_session=True,
-                )
-                if self._wait_cdp():
-                    browser = playwright.chromium.connect_over_cdp(self.cdp_endpoint)
-                    context = browser.contexts[0] if browser.contexts else browser.new_context()
-                    return context, browser
-            except Exception:
-                pass
-
-        kwargs = {
-            'user_data_dir': str(self.profile_dir),
-            'headless': False,
-            'viewport': {'width': 1440, 'height': 900},
-            'args': ['--disable-blink-features=AutomationControlled', '--start-maximized'],
-        }
-        last_error = None
-        for extra in ({'channel': 'chrome'}, {}):
-            try:
-                return playwright.chromium.launch_persistent_context(**kwargs, **extra), None
-            except Exception as exc:
-                last_error = exc
-        raise XhsError(f'启动浏览器失败，请确认本机 Chrome 可用：{last_error}')
+        except Exception as exc:
+            raise XhsError(hint) from exc
+        context = browser.contexts[0] if browser.contexts else browser.new_context()
+        return context, browser
 
     def _run(self) -> None:
         try:

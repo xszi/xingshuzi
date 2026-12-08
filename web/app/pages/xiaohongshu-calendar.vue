@@ -188,8 +188,22 @@
       <div v-if="pushTarget" class="push-dialog-target">
         {{ weekdayTitle }} · {{ studentLabel(pushTarget.student) }} · {{ periodLabel(pushTarget.period) }}
       </div>
+
+      <el-alert type="warning" :closable="false" show-icon class="push-prereq">
+        <template #title>推送前请先准备 Chrome（只需做一次）</template>
+        <div class="push-prereq-body">
+          <p>1. 完全退出 Chrome（Cmd+Q），再在终端执行下面这条命令启动带调试端口的 Chrome：</p>
+          <div class="push-prereq-cmd">
+            <code>open -na "Google Chrome" --args --remote-debugging-port=9222</code>
+            <el-button size="small" text @click="copyChromeCmd">复制</el-button>
+          </div>
+          <p>2. 在 Chrome 里打开小红书创作页（creator.xiaohongshu.com/publish/publish），登录好账号。</p>
+          <p>3. 回这里点「开始推送」，内容会直接填到那个创作页里，不会新开浏览器。</p>
+        </div>
+      </el-alert>
+
       <p class="push-dialog-tip">
-        会填到你已打开的小红书创作页：先逐张上传配图，再填写标题和正文。不会生成大字报封面，完成后仍需手动点击“存草稿”。
+        先一次性上传全部配图，再填写标题和正文。不会点击「存草稿」或「发布」，完成后请自己核对。
       </p>
 
       <el-form label-position="top" @submit.prevent>
@@ -458,6 +472,16 @@ const pushStatus = ref<PushStatus>('')
 const pushResultMessage = ref('')
 const needSubmitPassword = ref(false)
 const { submitPassword, rememberPassword } = useXhsSubmitPassword()
+
+const CHROME_CDP_CMD = 'open -na "Google Chrome" --args --remote-debugging-port=9222'
+const copyChromeCmd = async () => {
+  try {
+    await navigator.clipboard.writeText(CHROME_CDP_CMD)
+    ElMessage.success('已复制到剪贴板，粘贴到终端执行即可')
+  } catch {
+    ElMessage.warning('复制失败，请手动选中命令行复制')
+  }
+}
 
 const canStartPush = computed(() => Boolean(
   pushTarget.value
@@ -757,6 +781,41 @@ useSEO({
   background: #f5f6fa;
   color: #4d5566;
   font-weight: 600;
+}
+
+.push-prereq {
+  margin: 0.75rem 0;
+}
+
+.push-prereq-body {
+  padding: 0.3rem 0 0.2rem;
+}
+
+.push-prereq-body p {
+  margin: 0.4rem 0;
+  color: #4d5566;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.push-prereq-cmd {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.55rem 0.75rem;
+  background: #fff8e6;
+  border: 1px solid #f5d07a;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  color: #8a5a00;
+  word-break: break-all;
+}
+
+.push-prereq-cmd code {
+  flex: 1;
+  white-space: normal;
 }
 
 .push-dialog-tip {
