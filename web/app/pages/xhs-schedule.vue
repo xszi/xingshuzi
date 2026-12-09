@@ -3,7 +3,7 @@
     <div class="page-header">
       <h2 class="page-title">添加发布安排</h2>
       <NuxtLink :to="scheduleLink('/xiaohongshu-calendar')" class="back-link">
-        查看发布日历
+        查看发布安排
       </NuxtLink>
     </div>
 

@@ -133,16 +133,26 @@
                 <div class="view-item">
                   <div class="view-label-row">
                     <span class="view-label">文案</span>
-                    <el-button
-                      v-if="post.content"
-                      class="copy-btn"
-                      type="primary"
-                      size="small"
-                      plain
-                      @click="copyText(post.content, '文案')"
-                    >
-                      点击复制
-                    </el-button>
+                    <div v-if="post.content" class="view-label-actions">
+                      <el-button
+                        class="copy-btn"
+                        type="primary"
+                        size="small"
+                        plain
+                        @click="copyText(post.content, '文案')"
+                      >
+                        点击复制
+                      </el-button>
+                      <el-button
+                        class="copy-btn"
+                        type="primary"
+                        size="small"
+                        plain
+                        @click="openRewriteDialog(post)"
+                      >
+                        一键二创
+                      </el-button>
+                    </div>
                   </div>
                   <p
                     v-if="post.content"
@@ -244,6 +254,78 @@
       </template>
     </el-dialog>
 
+    <el-dialog
+      v-model="rewriteVisible"
+      title="一键二创"
+      width="min(560px, 92vw)"
+      :show-close="!rewriting && !savingRewrite"
+      :close-on-click-modal="!rewriting && !savingRewrite"
+      :close-on-press-escape="!rewriting && !savingRewrite"
+    >
+      <div v-if="rewriteTarget" class="rewrite-target">
+        {{ studentLabel(rewriteTarget.student) }} · {{ periodLabel(rewriteTarget.period) }}
+      </div>
+      <p class="rewrite-tip">
+        基于当前文案生成新版本，生成结果可自行编辑，确认后保存到本条安排。
+      </p>
+      <el-input
+        v-model="rewritePrompt"
+        type="textarea"
+        :autosize="{ minRows: 3, maxRows: 6 }"
+        maxlength="200"
+        show-word-limit
+        placeholder="例如：改写成更口语、更有情绪的开头，保留结尾的话题标签"
+        :disabled="rewriting || savingRewrite"
+      />
+
+      <div v-if="rewriteResult" class="rewrite-result">
+        <div class="rewrite-result-head">
+          <span>二创结果（可编辑）</span>
+          <el-button size="small" text @click="copyText(rewriteResult, '二创结果')">复制</el-button>
+        </div>
+        <el-input
+          v-model="rewriteResult"
+          type="textarea"
+          :autosize="{ minRows: 6, maxRows: 14 }"
+          maxlength="1000"
+          show-word-limit
+          :disabled="savingRewrite"
+        />
+        <div class="rewrite-password">
+          <span class="rewrite-password-label">提交密码</span>
+          <el-input
+            v-model="submitPassword"
+            type="password"
+            placeholder="保存需要提交密码"
+            show-password
+            :disabled="savingRewrite"
+            @blur="rememberPassword"
+          />
+        </div>
+      </div>
+
+      <template #footer>
+        <el-button :disabled="rewriting || savingRewrite" @click="rewriteVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="rewriting"
+          :disabled="!rewritePrompt.trim() || savingRewrite"
+          @click="doRewrite"
+        >
+          生成
+        </el-button>
+        <el-button
+          v-if="rewriteResult"
+          type="success"
+          :loading="savingRewrite"
+          :disabled="rewriting"
+          @click="saveRewrite"
+        >
+          保存到本条安排
+        </el-button>
+      </template>
+    </el-dialog>
+
     <!-- 全屏配图预览 -->
     <ClientOnly>
       <Teleport to="body">
@@ -325,6 +407,7 @@ import {
   studentLabel
 } from '~/data/xhsStudents'
 import { extFromImageUrl, saveImageToDevice } from '~/utils/saveImage'
+import { publicApi } from '~/utils/publicApi'
 import { type Weekday, weekdayLabel } from '~/utils/xhsWeekday'
 import {
   fetchXhsPostsByWeekday,
@@ -549,9 +632,85 @@ const handlePushDraft = async () => {
   }
 }
 
+// ───────── 查看页一键二创 ─────────
+const rewriteVisible = ref(false)
+const rewriteTarget = ref<PostView | null>(null)
+const rewritePrompt = ref('')
+const rewriteResult = ref('')
+const rewriting = ref(false)
+const savingRewrite = ref(false)
+
+const openRewriteDialog = (post: PostView) => {
+  if (!post.content.trim()) {
+    ElMessage.warning('当前时段暂无文案')
+    return
+  }
+  rewriteTarget.value = post
+  rewritePrompt.value = ''
+  rewriteResult.value = ''
+  rewriteVisible.value = true
+}
+
+const doRewrite = async () => {
+  if (!rewriteTarget.value || !rewritePrompt.value.trim() || rewriting.value) return
+  rewriting.value = true
+  try {
+    const res = await publicApi.post<any>('/xhs-posts/rewrite-content', {
+      content: rewriteTarget.value.content,
+      prompt: rewritePrompt.value.trim()
+    })
+    if (res.code === 200 && res.data?.content) {
+      rewriteResult.value = res.data.content
+      ElMessage.success('已生成二创文案，可编辑后保存')
+    } else {
+      ElMessage.error(res.msg || '二创失败')
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.data?.msg || '二创失败，请稍后重试')
+  } finally {
+    rewriting.value = false
+  }
+}
+
+const saveRewrite = async () => {
+  const post = rewriteTarget.value
+  const text = rewriteResult.value.trim()
+  if (!post || !text) return
+  if (!submitPassword.value.trim()) {
+    ElMessage.warning('请先填写提交密码再保存')
+    return
+  }
+  savingRewrite.value = true
+  try {
+    const res = await publicApi.post<any>('/xhs-posts', {
+      weekday: weekday.value,
+      student: post.student,
+      period: post.period,
+      poster_text: post.posterText,
+      title: post.title,
+      is_hot: post.isHot,
+      images: post.images,
+      content: text,
+      products: post.products,
+      submit_password: submitPassword.value.trim()
+    })
+    if (res.code === 200) {
+      rememberPassword()
+      rewriteVisible.value = false
+      ElMessage.success('已保存到本条安排')
+      await loadWeekday(weekday.value)
+    } else {
+      ElMessage.error(res.msg || '保存失败')
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.data?.msg || '保存失败，请检查提交密码')
+  } finally {
+    savingRewrite.value = false
+  }
+}
+
 // 点击复制文本（标题 / 文案）
-const copyText = async (text: string, label: string) => {
-  if (!text) return
+const copyText = async (text: string, label: string) => {  if (!text) return
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
@@ -917,6 +1076,57 @@ useSEO({
 
 .view-label-row .view-label {
   margin-bottom: 0;
+}
+
+.view-label-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.rewrite-target {
+  margin-bottom: 0.6rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 8px;
+  background: #f5f6fa;
+  color: #4d5566;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.rewrite-tip {
+  margin: 0 0 0.75rem;
+  color: #909399;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.rewrite-result {
+  margin-top: 1rem;
+}
+
+.rewrite-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+  color: #606266;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.rewrite-password {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.rewrite-password-label {
+  flex-shrink: 0;
+  color: #606266;
+  font-size: 0.85rem;
 }
 
 .copy-btn {
