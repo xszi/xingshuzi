@@ -41,3 +41,5 @@ backup_*.sql.gz
 # 小红书浏览器登录态和草稿推送临时素材
 .xhs_profile/
 .xhs_push/
+
+.trae/
