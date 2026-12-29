@@ -10,8 +10,9 @@ WEEKDAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 # 注：evening/night 为历史枚举值，仅显示名调整为「初晚 / 中晚」，值保持不变
 PERIODS = ('morning', 'noon', 'evening', 'night', 'late_night')
 
-# 同学枚举：a/b 承接考研、四六级原有内容，e/f 为新增的考研B、四六级B
-STUDENTS = ('a', 'b', 'c', 'd', 'e', 'f')
+# 同学枚举：
+#   a 考研A / b 四六级 / c 考公A（行测资料） / d 测试 / e 考研B / g 考公B（申论资料）
+STUDENTS = ('a', 'b', 'c', 'd', 'e', 'g')
 
 # 所挂商品可选项（多选，可为空）
 PRODUCTS = ('考研', '雅思', '六级', '四级', '小学语法学习纸')
