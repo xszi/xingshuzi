@@ -108,9 +108,23 @@
                 </div>
 
                 <div class="view-item">
-                  <span class="view-label">配图</span>
+                  <div class="view-label-row">
+                    <span class="view-label">配图</span>
+                    <div v-if="post.images && post.images.length" class="view-label-actions">
+                      <el-button
+                        class="copy-btn"
+                        type="primary"
+                        size="small"
+                        plain
+                        :loading="downloadingImages"
+                        @click="downloadAllImages(post.images)"
+                      >
+                        一键下载全部
+                      </el-button>
+                    </div>
+                  </div>
                   <template v-if="post.images && post.images.length">
-                    <p class="image-hint">📌 点击配图全屏预览，长按可保存到相册</p>
+                    <p class="image-hint">📌 点击配图全屏预览；「一键下载全部」按日期时间建文件夹保存到桌面</p>
                     <div class="image-preview">
                       <div
                         v-for="(img, i) in post.images"
@@ -781,6 +795,73 @@ const onPreviewKeydown = (e: KeyboardEvent) => {
   if (e.key === 'ArrowLeft') shiftPreview(-1)
   else if (e.key === 'ArrowRight') shiftPreview(1)
   else if (e.key === 'Escape') closeImagePreview()
+}
+
+// ───────── 一键下载全部配图 ─────────
+const downloadingImages = ref(false)
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** 以当前日期时间生成文件夹名，如 小红书配图_20261223_153045 */
+const buildImageFolderName = () => {
+  const d = new Date()
+  const date = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`
+  const time = `${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`
+  return `小红书配图_${date}_${time}`
+}
+
+const downloadAllImages = async (images: string[]) => {
+  if (!images?.length || downloadingImages.value) return
+  downloadingImages.value = true
+  const folder = buildImageFolderName()
+  try {
+    const picker = (window as any).showDirectoryPicker
+    if (typeof picker === 'function') {
+      // Chrome/Edge 且在安全上下文（localhost 或 https）：选目录后自动建日期时间子文件夹
+      let root: any
+      try {
+        root = await picker.call(window, { mode: 'readwrite' })
+      } catch (error: any) {
+        if (error?.name === 'AbortError') return
+        throw error
+      }
+      const dir = await root.getDirectoryHandle(folder, { create: true })
+      for (let i = 0; i < images.length; i++) {
+        const res = await fetch(images[i], { mode: 'cors' })
+        if (!res.ok) throw new Error(`第 ${i + 1} 张下载失败：HTTP ${res.status}`)
+        const blob = await res.blob()
+        const filename = `${pad2(i + 1)}.${extFromImageUrl(images[i])}`
+        const fileHandle = await dir.getFileHandle(filename, { create: true })
+        const writable = await fileHandle.createWritable()
+        await writable.write(blob)
+        await writable.close()
+      }
+      ElMessage.success(`已把 ${images.length} 张配图保存到「${folder}」文件夹`)
+      return
+    }
+
+    // 非安全上下文（如 http 访问线上）：逐张下载，文件名以日期时间打头
+    for (let i = 0; i < images.length; i++) {
+      const res = await fetch(images[i], { mode: 'cors' })
+      if (!res.ok) throw new Error(`第 ${i + 1} 张下载失败：HTTP ${res.status}`)
+      const blob = await res.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = objectUrl
+      a.download = `${folder}_${pad2(i + 1)}.${extFromImageUrl(images[i])}`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(objectUrl)
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+    ElMessage.success(`已下载 ${images.length} 张配图，文件名以「${folder}」开头`)
+  } catch (error: any) {
+    if (error?.name === 'AbortError') return
+    ElMessage.error(error?.message || '下载失败')
+  } finally {
+    downloadingImages.value = false
+  }
 }
 
 const savePreviewImage = async () => {
