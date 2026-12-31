@@ -47,7 +47,6 @@
                   >
                     <span class="timeline-dot" />
                     <span class="timeline-time">{{ timelineTime(post) }}</span>
-                    <span class="timeline-period">{{ periodLabel(post.period) }}</span>
                     <span class="timeline-title">{{ post.title || post.posterText || '未命名笔记' }}</span>
                   </button>
                 </div>
@@ -64,7 +63,7 @@
               <div class="post-view">
                 <div class="post-view-top">
                   <div class="best-time-tip">
-                    🕐 最佳发布时间：{{ periodLabel(post.period) }} {{ periodTime(post.period) }}
+                    🕐 最佳发布时间：{{ periodTime(post.period) }}
                   </div>
                   <span v-if="post.isHot" class="hot-badge">🔥 爆文</span>
                 </div>
@@ -197,7 +196,7 @@
 
           <div class="push-draft-footer">
             <div class="push-draft-target">
-              <span>当前：{{ studentLabel(selectedPost.student) }} / {{ periodLabel(selectedPost.period) }}</span>
+              <span>当前：{{ studentLabel(selectedPost.student) }}</span>
               <span v-if="!canPushDraft" class="push-draft-reason">{{ pushDisabledReason }}</span>
             </div>
             <el-button
@@ -222,7 +221,7 @@
       :close-on-press-escape="!pushing"
     >
       <div v-if="pushTarget" class="push-dialog-target">
-        {{ weekdayTitle }} · {{ studentLabel(pushTarget.student) }} · {{ periodLabel(pushTarget.period) }}
+        {{ weekdayTitle }} · {{ studentLabel(pushTarget.student) }}
       </div>
 
       <el-alert type="warning" :closable="false" show-icon class="push-prereq">
@@ -289,7 +288,7 @@
       :close-on-press-escape="!rewriting && !savingRewrite"
     >
       <div v-if="rewriteTarget" class="rewrite-target">
-        {{ studentLabel(rewriteTarget.student) }} · {{ periodLabel(rewriteTarget.period) }}
+        {{ studentLabel(rewriteTarget.student) }}
       </div>
       <p class="rewrite-tip">
         基于当前文案生成新版本，生成结果可自行编辑，确认后保存到本条安排。
@@ -457,17 +456,10 @@ interface PostView {
   images: string[]
   content: string
   products: string[]
-  updatedAt: string
+  createdAt: string
 }
 
-const periodLabels: Record<Period, string> = {
-  morning: '早上',
-  noon: '中午',
-  evening: '初晚',
-  night: '中晚',
-  late_night: '深晚'
-}
-// 各时段最佳发布时间
+// 各时段对应的最佳发布时间（仅用于提示，不再作为分类展示）
 const periodTimes: Record<Period, string> = {
   morning: '7:30-8:30',
   noon: '11:30-12:30',
@@ -476,7 +468,6 @@ const periodTimes: Record<Period, string> = {
   late_night: '22:30-23:30'
 }
 const periodOrder: Period[] = ['morning', 'noon', 'evening', 'night', 'late_night']
-const periodLabel = (p: string) => periodLabels[p as Period] || p
 const periodTime = (p: string) => periodTimes[p as Period] || ''
 
 const selectPeriod = (stu: Student, p: Period, event?: Event) => {
@@ -537,7 +528,7 @@ const emptyPostView = (student: Student, period: Period): PostView => ({
   images: [],
   content: '',
   products: [],
-  updatedAt: ''
+  createdAt: ''
 })
 
 // 号别 × 五个时段始终展示，无数据时用空占位
@@ -564,22 +555,22 @@ const formatTimelineDate = (date: string) => {
   return `${y}年${Number(m)}月${Number(d)}日 ${CN_WEEKDAYS[dt.getDay()]}`
 }
 
-/** 时间轴上的保存时刻 HH:mm */
-const timelineTime = (post: PostView) => (post.updatedAt || '').slice(11, 16) || '--:--'
+/** 时间轴上的创建时刻 HH:mm */
+const timelineTime = (post: PostView) => (post.createdAt || '').slice(11, 16) || '--:--'
 
 const hasPostContent = (post: PostView) =>
   Boolean(post.title.trim() || post.content.trim() || post.posterText.trim() || post.images.length)
 
-/** 各分类下的笔记按保存时间倒序、再按保存日期分组 */
+/** 各分类下的笔记按创建时间倒序、再按创建日期分组 */
 const timelineGroups = computed(() => {
   const grouped: Record<string, { date: string; items: PostView[] }[]> = {}
   for (const group of studentGroups.value) {
     const buckets: { date: string; items: PostView[] }[] = []
     const filled = group.posts
       .filter(hasPostContent)
-      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
     for (const post of filled) {
-      const date = (post.updatedAt || '').slice(0, 10) || '未记录日期'
+      const date = (post.createdAt || '').slice(0, 10) || '未记录日期'
       const last = buckets[buckets.length - 1]
       if (last && last.date === date) last.items.push(post)
       else buckets.push({ date, items: [post] })
@@ -961,7 +952,7 @@ const loadWeekday = async (weekday: Weekday) => {
       images: item.images || [],
       content: item.content || '',
       products: Array.isArray(item.products) ? item.products : [],
-      updatedAt: item.updated_at || item.created_at || ''
+      createdAt: item.created_at || item.updated_at || ''
     }))
   } catch (error) {
     console.error('加载内容失败', error)
@@ -988,7 +979,7 @@ onUnmounted(() => {
 
 useSEO({
   title: '发小红书安排',
-  description: '查看小红书发布安排，按号别、周一至周日和早上、中午、初晚、中晚、深晚五个时段筛选。'
+  description: '查看小红书发布安排，按分类和周一至周日筛选，笔记按创建时间倒序展示。'
 })
 </script>
 
@@ -1578,16 +1569,6 @@ useSEO({
   font-size: 0.82rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-}
-
-.timeline-period {
-  flex: 0 0 auto;
-  padding: 0.1rem 0.4rem;
-  border-radius: 5px;
-  background: #eef0fb;
-  color: #5b66c4;
-  font-size: 0.74rem;
-  font-weight: 600;
 }
 
 .timeline-title {
