@@ -238,6 +238,14 @@ def save_post():
     # 上线链接为选填，未传该字段时保持原值（避免其它入口更新时被清空）
     if 'online_url' in data:
         post.online_url = (data.get('online_url') or '').strip() or None
+
+    # 互动数据为选填，未传时保持原值
+    for metric in ('views', 'likes', 'comments'):
+        if metric in data:
+            try:
+                setattr(post, metric, max(0, int(data.get(metric) or 0)))
+            except (TypeError, ValueError):
+                setattr(post, metric, 0)
     post.product = products_json
     post.is_hot = bool(data.get('is_hot', False))
 

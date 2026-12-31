@@ -49,6 +49,17 @@ def ensure_xhs_posts_schema(db):
             print('[migrate] Added column xhs_posts.online_url')
             columns.add('online_url')
 
+        for metric in ('views', 'likes', 'comments'):
+            if metric not in columns:
+                db.session.execute(text(
+                    f"ALTER TABLE xhs_posts "
+                    f"ADD COLUMN {metric} int NOT NULL DEFAULT 0 "
+                    f"COMMENT '互动数据（选填）'"
+                ))
+                db.session.commit()
+                print(f'[migrate] Added column xhs_posts.{metric}')
+                columns.add(metric)
+
         if 'weekday' not in columns:
             db.session.execute(text(
                 "ALTER TABLE xhs_posts "

@@ -48,11 +48,16 @@
                     <span class="timeline-dot" />
                     <span class="timeline-time">{{ timelineTime(post) }}</span>
                     <span class="timeline-title">{{ post.title || post.posterText || '未命名笔记' }}</span>
+                    <span class="timeline-metrics">
+                      <span class="metric">👁 {{ formatMetric(post.views) }}</span>
+                      <span class="metric">❤️ {{ formatMetric(post.likes) }}</span>
+                      <span class="metric">💬 {{ formatMetric(post.comments) }}</span>
+                    </span>
                     <span
                       class="status-badge"
                       :class="post.onlineUrl ? 'is-published' : 'is-pending'"
                     >
-                      {{ post.onlineUrl ? '已发布' : '待发布' }}
+                      {{ post.onlineUrl ? '已发布' : '未发布' }}
                     </span>
                   </button>
                 </div>
@@ -72,9 +77,8 @@
                     class="status-badge"
                     :class="post.onlineUrl ? 'is-published' : 'is-pending'"
                   >
-                    {{ post.onlineUrl ? '✅ 已发布' : '⏳ 待发布' }}
+                    {{ post.onlineUrl ? '已发布' : '未发布' }}
                   </span>
-                  <span v-if="post.isHot" class="hot-badge">🔥 爆文</span>
                 </div>
 
                 <div class="view-item">
@@ -152,7 +156,7 @@
                 <div class="view-item">
                   <div class="view-label-row">
                     <span class="view-label">配图</span>
-                    <div v-if="post.images && post.images.length" class="view-label-actions">
+                    <div v-if="!editing && post.images && post.images.length" class="view-label-actions">
                       <el-button
                         class="copy-btn"
                         type="primary"
@@ -165,25 +169,52 @@
                       </el-button>
                     </div>
                   </div>
-                  <template v-if="post.images && post.images.length">
-                    <p class="image-hint">📌 点击配图全屏预览；「一键下载全部」按日期时间建文件夹保存到桌面</p>
-                    <div class="image-preview">
-                      <div
-                        v-for="(img, i) in post.images"
-                        :key="i"
-                        class="thumb-wrap"
-                      >
-                        <span class="thumb-index">{{ i + 1 }}</span>
-                        <img
-                          :src="img"
-                          class="preview-thumb"
-                          alt="配图"
-                          @click="openImagePreview(post.images, i)"
-                        />
-                      </div>
+
+                  <div v-if="editing" class="image-preview">
+                    <div v-for="(img, i) in editForm.images" :key="'e' + i" class="thumb-wrap">
+                      <span class="thumb-index">{{ i + 1 }}</span>
+                      <img
+                        :src="img"
+                        class="preview-thumb"
+                        alt="配图"
+                        @click="openImagePreview(editForm.images, i)"
+                      />
+                      <button type="button" class="thumb-remove" @click="removeEditImage(i)">×</button>
                     </div>
+                    <label v-if="editForm.images.length < 18" class="thumb-add">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        hidden
+                        @change="handleEditImageUpload"
+                      />
+                      <span v-if="uploadingEditImage">上传中…</span>
+                      <span v-else>+ 添加</span>
+                    </label>
+                  </div>
+
+                  <template v-else>
+                    <template v-if="post.images && post.images.length">
+                      <p class="image-hint">📌 点击配图全屏预览；「一键下载全部」按日期时间建文件夹保存到桌面</p>
+                      <div class="image-preview">
+                        <div
+                          v-for="(img, i) in post.images"
+                          :key="i"
+                          class="thumb-wrap"
+                        >
+                          <span class="thumb-index">{{ i + 1 }}</span>
+                          <img
+                            :src="img"
+                            class="preview-thumb"
+                            alt="配图"
+                            @click="openImagePreview(post.images, i)"
+                          />
+                        </div>
+                      </div>
+                    </template>
+                    <p v-else class="view-text view-empty-block">暂无配图</p>
                   </template>
-                  <p v-else class="view-text view-empty-block">暂无配图</p>
                 </div>
 
                 <div class="view-item">
@@ -265,6 +296,24 @@
                     </a>
                     <p v-else class="view-text view-empty-block">暂无上线链接</p>
                   </template>
+                </div>
+
+                <div v-if="editing" class="view-item">
+                  <div class="view-label-row">
+                    <span class="view-label">互动数据</span>
+                    <span class="metric-hint">选填，可随时更新</span>
+                  </div>
+                  <div class="metric-inputs">
+                    <el-input v-model.number="editForm.views" type="number" min="0" placeholder="访问量">
+                      <template #prepend>👁 访问</template>
+                    </el-input>
+                    <el-input v-model.number="editForm.likes" type="number" min="0" placeholder="点赞数">
+                      <template #prepend>❤️ 点赞</template>
+                    </el-input>
+                    <el-input v-model.number="editForm.comments" type="number" min="0" placeholder="评论数">
+                      <template #prepend>💬 评论</template>
+                    </el-input>
+                  </div>
                 </div>
 
               </div>
@@ -566,6 +615,9 @@ interface PostView {
   content: string
   products: string[]
   onlineUrl: string
+  views: number
+  likes: number
+  comments: number
   createdAt: string
 }
 
@@ -630,6 +682,9 @@ const emptyPostView = (student: Student, period: Period): PostView => ({
   content: '',
   products: [],
   onlineUrl: '',
+  views: 0,
+  likes: 0,
+  comments: 0,
   createdAt: ''
 })
 
@@ -941,7 +996,59 @@ const onPreviewKeydown = (e: KeyboardEvent) => {
 const editing = ref(false)
 const savingEdit = ref(false)
 const deletingPost = ref(false)
-const editForm = reactive({ posterText: '', title: '', content: '', onlineUrl: '' })
+const editForm = reactive({
+  posterText: '',
+  title: '',
+  content: '',
+  onlineUrl: '',
+  images: [] as string[],
+  views: 0,
+  likes: 0,
+  comments: 0
+})
+
+const uploadingEditImage = ref(false)
+
+const formatMetric = (n: number) => {
+  const v = Number(n || 0)
+  if (v >= 10000) return `${(v / 10000).toFixed(1)}w`
+  return String(v)
+}
+
+const removeEditImage = (index: number) => {
+  editForm.images.splice(index, 1)
+}
+
+const handleEditImageUpload = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  input.value = ''
+  if (!files.length) return
+  if (!submitPassword.value.trim()) {
+    ElMessage.warning('请先填写提交密码')
+    return
+  }
+  uploadingEditImage.value = true
+  try {
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) continue
+      const res = await publicApi.upload<any>('/xhs-posts/upload', file, {
+        submit_password: submitPassword.value.trim()
+      })
+      if (res.code === 200 && res.data?.url) {
+        editForm.images.push(res.data.url)
+      } else {
+        ElMessage.error(res.msg || '上传失败')
+      }
+    }
+    rememberPassword()
+    ElMessage.success('配图已添加')
+  } catch (error: any) {
+    ElMessage.error(error?.data?.msg || '上传失败，请检查提交密码')
+  } finally {
+    uploadingEditImage.value = false
+  }
+}
 
 const startEdit = () => {
   const post = selectedPost.value
@@ -953,6 +1060,10 @@ const startEdit = () => {
   editForm.title = post.title
   editForm.content = post.content
   editForm.onlineUrl = post.onlineUrl
+  editForm.images = [...post.images]
+  editForm.views = post.views
+  editForm.likes = post.likes
+  editForm.comments = post.comments
   editing.value = true
 }
 
@@ -981,9 +1092,12 @@ const saveEdit = async () => {
       poster_text: editForm.posterText,
       title: editForm.title,
       is_hot: post.isHot,
-      images: post.images,
+      images: editForm.images,
       content: editForm.content,
       online_url: editForm.onlineUrl.trim(),
+      views: Number(editForm.views) || 0,
+      likes: Number(editForm.likes) || 0,
+      comments: Number(editForm.comments) || 0,
       products: post.products,
       submit_password: submitPassword.value.trim()
     })
@@ -1158,6 +1272,9 @@ const loadWeekday = async (weekday: Weekday) => {
       content: item.content || '',
       products: Array.isArray(item.products) ? item.products : [],
       onlineUrl: item.online_url || '',
+      views: Number(item.views || 0),
+      likes: Number(item.likes || 0),
+      comments: Number(item.comments || 0),
       createdAt: item.created_at || item.updated_at || ''
     }))
   } catch (error) {
@@ -1271,6 +1388,71 @@ useSEO({
   font-size: 0.72rem;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.timeline-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+  color: #9aa0b0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-hint {
+  color: #a3a8b8;
+  font-size: 0.75rem;
+}
+
+.metric-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+@media (max-width: 640px) {
+  .metric-inputs {
+    grid-template-columns: 1fr;
+  }
+
+  .timeline-metrics {
+    display: none;
+  }
+}
+
+.thumb-remove {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.thumb-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  border: 1px dashed #c8ccd8;
+  border-radius: 8px;
+  color: #8b90a0;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.thumb-add:hover {
+  border-color: #6a78e6;
+  color: #6a78e6;
 }
 
 .status-badge.is-published {

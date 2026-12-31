@@ -45,6 +45,10 @@ class XhsPost(db.Model):
     content = db.Column(db.Text)
     # 上线链接（发布后的笔记地址，选填）
     online_url = db.Column(db.String(500))
+    # 互动数据（选填，手动维护）
+    views = db.Column(db.Integer, nullable=False, default=0)
+    likes = db.Column(db.Integer, nullable=False, default=0)
+    comments = db.Column(db.Integer, nullable=False, default=0)
     # 所挂商品：可多选，存为 JSON 数组字符串
     product = db.Column(db.Text)
     # 是否爆文
@@ -85,6 +89,9 @@ class XhsPost(db.Model):
             ],
             'content': self.content or '',
             'online_url': self.online_url or '',
+            'views': int(self.views or 0),
+            'likes': int(self.likes or 0),
+            'comments': int(self.comments or 0),
             'products': products,
             'is_hot': bool(self.is_hot),
             'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S') if self.created_at else None,
