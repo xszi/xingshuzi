@@ -238,18 +238,14 @@ def save_post():
         post = XhsPost(weekday=weekday, student=student, period=period)
         db.session.add(post)
 
-    # 记录修改前的内容字段，用于判断这次是不是一次真正的「提交」
-    prev_content = (post.poster_text, post.title, post.images, post.content)
-
     post.poster_text = (data.get('poster_text') or '').strip()
     post.title = (data.get('title') or '').strip()
     post.images = images_json
     post.content = (data.get('content') or '').strip()
 
-    # 提交时间：新建、来自「添加发布安排」页、或内容确有变化时刷新；
-    # 只改上线链接/互动数据不刷新，保证时间轴排序反映内容提交时间
-    content_changed = prev_content != (post.poster_text, post.title, post.images, post.content)
-    if is_new or data.get('from_schedule') or content_changed:
+    # 提交时间：只在新建、或来自「添加发布安排」页提交时刷新。
+    # 查看页的编辑（含改内容、上线链接、互动数据）不刷新，避免排序被日常维护打乱。
+    if is_new or data.get('from_schedule'):
         post.submitted_at = datetime.utcnow()
 
     # 上线链接为选填，未传该字段时保持原值（避免其它入口更新时被清空）
