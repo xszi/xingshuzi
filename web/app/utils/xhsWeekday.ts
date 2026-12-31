@@ -22,6 +22,14 @@ export const getTodayWeekday = (): Weekday => {
   return map[new Date().getDay()]
 }
 
+/** 由 YYYY-MM-DD 推算对应的 weekday，无法解析时返回 null */
+export const weekdayFromDate = (date: string): Weekday | null => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
+  const dt = new Date(`${date}T00:00:00`)
+  if (Number.isNaN(dt.getTime())) return null
+  return WEEKDAY_ORDER[(dt.getDay() + 6) % 7] ?? null
+}
+
 export const WEEKDAY_OPTIONS = WEEKDAY_ORDER.map((value) => ({
   value,
   label: WEEKDAY_LABELS[value]

@@ -591,9 +591,8 @@ import {
 } from '~/data/xhsStudents'
 import { extFromImageUrl, saveImageToDevice } from '~/utils/saveImage'
 import { publicApi } from '~/utils/publicApi'
-import { type Weekday, weekdayLabel } from '~/utils/xhsWeekday'
+import { type Weekday, weekdayLabel, weekdayFromDate } from '~/utils/xhsWeekday'
 import {
-  fetchXhsPostsByWeekday,
   pushXhsPostDraft,
   type XhsDraftPushResult
 } from '~/utils/xhsPostsApi'
@@ -689,11 +688,20 @@ const emptyPostView = (student: Student, period: Period): PostView => ({
 })
 
 // 号别 × 五个时段始终展示，无数据时用空占位
+// 只取「创建日期落在当前所选周几」的笔记，避免按排期字段错位
+const postsInSelectedWeekday = computed(() => {
+  const current = weekday.value
+  return dayPosts.value.filter((post) => {
+    const date = (post.createdAt || '').slice(0, 10)
+    return Boolean(date) && weekdayFromDate(date) === current
+  })
+})
+
 const studentGroups = computed(() =>
   studentOrder.map((student) => ({
     student,
     posts: periodOrder.map((period) => {
-      const found = dayPosts.value.find(
+      const found = postsInSelectedWeekday.value.find(
         (p) => p.student === student && p.period === period
       )
       return found || emptyPostView(student, period)
@@ -907,7 +915,7 @@ const saveRewrite = async () => {
       rememberPassword()
       rewriteVisible.value = false
       ElMessage.success('已保存到本条安排')
-      await loadWeekday(weekday.value)
+      await loadWeekday(weekday.value, true)
     } else {
       ElMessage.error(res.msg || '保存失败')
     }
@@ -1105,7 +1113,7 @@ const saveEdit = async () => {
       rememberPassword()
       editing.value = false
       ElMessage.success('已保存修改')
-      await loadWeekday(weekday.value)
+      await loadWeekday(weekday.value, true)
     } else {
       ElMessage.error(res.msg || '保存失败')
     }
@@ -1141,7 +1149,7 @@ const handleDelete = async () => {
       rememberPassword()
       editing.value = false
       ElMessage.success('已删除')
-      await loadWeekday(weekday.value)
+      await loadWeekday(weekday.value, true)
     } else {
       ElMessage.error(res.msg || '删除失败')
     }
@@ -1253,14 +1261,17 @@ const handleWeekdaySelect = (w: Weekday) => {
 
 let loadToken = 0
 
-const loadWeekday = async (weekday: Weekday) => {
+const postsLoaded = ref(false)
+
+const loadWeekday = async (_weekday: Weekday, force = false) => {
+  if (postsLoaded.value && !force) return
   const token = ++loadToken
   loading.value = true
-  dayPosts.value = []
   try {
-    const list = await fetchXhsPostsByWeekday(weekday)
-    // 期间切换了周几，丢弃这次旧请求的结果
+    // 拉全部笔记，按「创建日期所属星期」在前端过滤，避免排期字段与创建时间不一致
+    const res = await publicApi.get<any>('/xhs-posts')
     if (token !== loadToken) return
+    const list = res.data || []
     dayPosts.value = list.map((item: any): PostView => ({
       id: item.id,
       student: (item.student || 'a') as Student,
@@ -1277,6 +1288,7 @@ const loadWeekday = async (weekday: Weekday) => {
       comments: Number(item.comments || 0),
       createdAt: item.created_at || item.updated_at || ''
     }))
+    postsLoaded.value = true
   } catch (error) {
     if (token !== loadToken) return
     console.error('加载内容失败', error)

@@ -147,15 +147,19 @@ def push_post_draft(post_id):
 
 @xhs_posts_bp.route('', methods=['GET'])
 def get_posts_by_weekday():
-    """获取某个星期全部时段的发布内容。
+    """获取发布内容。
 
-    查询参数: weekday=mon|tue|...|sun
+    查询参数: weekday=mon|tue|...|sun（缺省或 all 时返回全部）
     """
-    weekday = _parse_weekday(request.args.get('weekday', '').strip().lower())
-    if not weekday:
-        return jsonify({'code': 400, 'msg': f'weekday 无效，需为 {list(WEEKDAYS)} 之一'}), 400
+    raw = request.args.get('weekday', '').strip().lower()
+    if raw in ('', 'all'):
+        posts = XhsPost.query.all()
+    else:
+        weekday = _parse_weekday(raw)
+        if not weekday:
+            return jsonify({'code': 400, 'msg': f'weekday 无效，需为 {list(WEEKDAYS)} 之一'}), 400
+        posts = XhsPost.query.filter_by(weekday=weekday).all()
 
-    posts = XhsPost.query.filter_by(weekday=weekday).all()
     return jsonify({
         'code': 200,
         'msg': 'success',
@@ -165,17 +169,19 @@ def get_posts_by_weekday():
 
 @xhs_posts_bp.route('/weekdays', methods=['GET'])
 def get_marked_weekdays():
-    """返回已有发布内容的星期列表（用于打点）。"""
+    """返回已有发布内容的星期列表（按创建日期计算，用于打点）。"""
     rows = (
         XhsPost.query
-        .with_entities(XhsPost.weekday)
-        .distinct()
+        .with_entities(XhsPost.created_at)
         .all()
     )
-    weekdays = sorted(
-        (d[0] for d in rows if d[0] in WEEKDAYS),
-        key=lambda w: WEEKDAYS.index(w)
-    )
+    weekday_names = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
+    weekdays = sorted({
+        weekday_names[row[0].weekday()]
+        for row in rows
+        if row[0] is not None
+    })
+    weekdays = sorted(weekdays, key=lambda w: WEEKDAYS.index(w))
     return jsonify({'code': 200, 'msg': 'success', 'data': {'weekdays': weekdays}})
 
 
