@@ -2234,48 +2234,47 @@ useSEO({
     aspect-ratio: 1 / 1;
   }
 
-  /* 号别标签：隐藏箭头，支持手指滑动 */
+  /* 号别标签：隐藏箭头，整条横向滚动，避免后面的分类被裁掉 */
   .student-tabs > :deep(.el-tabs__header) {
     padding: 6px;
     border-radius: 12px;
   }
 
-  .student-tabs > :deep(.el-tabs__nav-prev),
-  .student-tabs > :deep(.el-tabs__nav-next) {
-    display: none;
+  .student-tabs > :deep(.el-tabs__header .el-tabs__nav-prev),
+  .student-tabs > :deep(.el-tabs__header .el-tabs__nav-next) {
+    display: none !important;
   }
 
-  .student-tabs > :deep(.el-tabs__nav-wrap) {
-    overflow: visible;
-    padding: 0;
-  }
-
-  .student-tabs > :deep(.el-tabs__nav-scroll) {
+  /* nav-scroll 作为横向滚动容器 */
+  .student-tabs > :deep(.el-tabs__header .el-tabs__nav-scroll) {
     overflow-x: auto !important;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
-    touch-action: pan-x;
     scrollbar-width: none;
   }
 
-  .student-tabs > :deep(.el-tabs__nav-scroll::-webkit-scrollbar) {
+  .student-tabs > :deep(.el-tabs__header .el-tabs__nav-scroll::-webkit-scrollbar) {
     display: none;
   }
 
-  .student-tabs > :deep(.el-tabs__nav) {
-    width: max-content;
+  /* 必须同时干掉 width:100% 和 float，否则内容会被压回容器宽度、无法滚动 */
+  .student-tabs > :deep(.el-tabs__header .el-tabs__nav) {
+    float: none !important;
+    display: flex;
+    width: max-content !important;
     gap: 4px;
     white-space: nowrap;
     transform: none !important;
   }
 
   .student-tabs > :deep(.el-tabs__header .el-tabs__item) {
-    flex: 0 0 80px;
+    flex: 0 0 auto !important;
     height: 44px;
-    padding: 0 8px;
+    padding: 0 14px;
     font-size: 0.9rem;
     line-height: 44px;
+    white-space: nowrap;
   }
 
   .period-nav-item {
