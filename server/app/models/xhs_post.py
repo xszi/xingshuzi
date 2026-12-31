@@ -11,8 +11,8 @@ WEEKDAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 PERIODS = ('morning', 'noon', 'evening', 'night', 'late_night')
 
 # 同学枚举：
-#   a 考研A / b 四六级 / c 考公A（行测资料） / d 测试 / e 考研B / g 考公B（申论资料）
-STUDENTS = ('a', 'b', 'c', 'd', 'e', 'g')
+#   a 考研爽文故事 / b 四六级 / c 考公行测 / d 测试天赋 / e 考研思维导词 / g 考公申论 / h 测试城市
+STUDENTS = ('a', 'b', 'c', 'd', 'e', 'g', 'h')
 
 # 所挂商品可选项（多选，可为空）
 PRODUCTS = ('考研', '雅思', '六级', '四级', '小学语法学习纸')
