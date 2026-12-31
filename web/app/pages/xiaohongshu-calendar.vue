@@ -544,15 +544,11 @@ const studentGroups = computed(() =>
   }))
 )
 
-const CN_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
-
-/** 日期分组标题：2026年12月23日 周三 */
+/** 日期分组标题：2026年12月23日（不显示星期，避免与上方筛选的周几混淆） */
 const formatTimelineDate = (date: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date
-  const dt = new Date(`${date}T00:00:00`)
-  if (Number.isNaN(dt.getTime())) return date
   const [y, m, d] = date.split('-')
-  return `${y}年${Number(m)}月${Number(d)}日 ${CN_WEEKDAYS[dt.getDay()]}`
+  return `${y}年${Number(m)}月${Number(d)}日`
 }
 
 /** 时间轴上的创建时刻 HH:mm */
@@ -937,11 +933,16 @@ const handleWeekdaySelect = (w: Weekday) => {
   weekday.value = w
 }
 
+let loadToken = 0
+
 const loadWeekday = async (weekday: Weekday) => {
+  const token = ++loadToken
   loading.value = true
   dayPosts.value = []
   try {
     const list = await fetchXhsPostsByWeekday(weekday)
+    // 期间切换了周几，丢弃这次旧请求的结果
+    if (token !== loadToken) return
     dayPosts.value = list.map((item: any): PostView => ({
       id: item.id,
       student: (item.student || 'a') as Student,
@@ -955,10 +956,11 @@ const loadWeekday = async (weekday: Weekday) => {
       createdAt: item.created_at || item.updated_at || ''
     }))
   } catch (error) {
+    if (token !== loadToken) return
     console.error('加载内容失败', error)
     ElMessage.error('加载内容失败')
   } finally {
-    loading.value = false
+    if (token === loadToken) loading.value = false
   }
 }
 
