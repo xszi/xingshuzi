@@ -39,11 +39,11 @@
                   <div class="timeline-date">{{ formatTimelineDate(bucket.date) }}</div>
                   <button
                     v-for="post in bucket.items"
-                    :key="post.period"
+                    :key="'tl-' + post.id"
                     type="button"
                     class="timeline-item"
-                    :class="{ 'is-active': periodForStudent(group.student) === post.period }"
-                    @click="selectPeriod(group.student, post.period)"
+                    :class="{ 'is-active': activePostId === post.id }"
+                    @click="selectPost(post)"
                   >
                     <span class="timeline-dot" />
                     <span class="timeline-time">{{ timelineTime(post) }}</span>
@@ -66,9 +66,9 @@
             </div>
 
             <div
-              v-for="post in group.posts"
-              :key="'panel-' + post.period"
-              v-show="periodForStudent(group.student) === post.period"
+              v-for="{ period, post } in panelPosts"
+              :key="'panel-' + period"
+              v-show="periodForStudent(group.student) === period"
               class="period-panel"
             >
               <div class="post-view">
@@ -722,13 +722,13 @@ const timelineTime = (post: PostView) => (post.createdAt || '').slice(11, 16) ||
 const hasPostContent = (post: PostView) =>
   Boolean(post.title.trim() || post.content.trim() || post.posterText.trim() || post.images.length)
 
-/** 各分类下的笔记按创建时间倒序、再按创建日期分组 */
+/** 各分类下的全部笔记按创建时间倒序、再按创建日期分组（不再受时段唯一限制） */
 const timelineGroups = computed(() => {
   const grouped: Record<string, { date: string; items: PostView[] }[]> = {}
-  for (const group of studentGroups.value) {
+  for (const name of studentOrder) {
     const buckets: { date: string; items: PostView[] }[] = []
-    const filled = group.posts
-      .filter(hasPostContent)
+    const filled = postsInSelectedWeekday.value
+      .filter((post) => post.student === name && hasPostContent(post))
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
     for (const post of filled) {
       const date = (post.createdAt || '').slice(0, 10) || '未记录日期'
@@ -736,15 +736,52 @@ const timelineGroups = computed(() => {
       if (last && last.date === date) last.items.push(post)
       else buckets.push({ date, items: [post] })
     }
-    grouped[group.student] = buckets
+    grouped[name] = buckets
   }
   return grouped
 })
 
+/** 从时间轴点选的具体笔记 id（同一时段可能有多条） */
+const activePostId = ref<number | null>(null)
+
+const studentWeekdayPosts = computed(() =>
+  postsInSelectedWeekday.value
+    .filter((post) => post.student === student.value)
+    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+)
+
 const selectedPost = computed<PostView>(() => {
-  const group = studentGroups.value.find((item) => item.student === student.value)
-  return group?.posts.find((item) => item.period === period.value)
+  const list = studentWeekdayPosts.value
+  const byId = activePostId.value
+    ? list.find((item) => item.id === activePostId.value)
+    : undefined
+  if (byId) return byId
+  return list.find((item) => item.period === period.value)
     || emptyPostView(student.value, period.value)
+})
+
+const selectPost = (post: PostView) => {
+  activePostId.value = post.id || null
+  // 先写记忆表，避免 student 的 watcher 用旧时段覆盖当前点击的时段
+  periodByStudent[post.student] = post.period
+  student.value = post.student
+  period.value = post.period
+  editing.value = false
+}
+
+/** 详情面板：用当前选中笔记替换对应时段，保证同段多条也能正确展示 */
+const panelPosts = computed(() => {
+  const base = periodOrder.map((p) => ({
+    period: p,
+    post: studentWeekdayPosts.value.find((item) => item.period === p)
+      || emptyPostView(student.value, p)
+  }))
+  const sel = selectedPost.value
+  if (sel.id) {
+    const hit = base.find((item) => item.period === sel.period)
+    if (hit) hit.post = sel
+  }
+  return base
 })
 
 const canPushDraft = computed(() => {
@@ -1299,6 +1336,7 @@ const loadWeekday = async (_weekday: Weekday, force = false) => {
 }
 
 watch(weekday, (w) => {
+  activePostId.value = null
   if (w) loadWeekday(w)
 }, { immediate: true })
 
