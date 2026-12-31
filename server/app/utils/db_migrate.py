@@ -39,6 +39,16 @@ def ensure_xhs_posts_schema(db):
             print('[migrate] Added column xhs_posts.poster_text')
             columns.add('poster_text')
 
+        if 'online_url' not in columns:
+            db.session.execute(text(
+                "ALTER TABLE xhs_posts "
+                "ADD COLUMN online_url varchar(500) DEFAULT NULL "
+                "COMMENT '上线链接（选填）' AFTER content"
+            ))
+            db.session.commit()
+            print('[migrate] Added column xhs_posts.online_url')
+            columns.add('online_url')
+
         if 'weekday' not in columns:
             db.session.execute(text(
                 "ALTER TABLE xhs_posts "

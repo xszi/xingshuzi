@@ -220,6 +220,41 @@
                   </template>
                 </div>
 
+                <div class="view-item">
+                  <div class="view-label-row">
+                    <span class="view-label">上线链接</span>
+                    <el-button
+                      v-if="!editing && post.onlineUrl"
+                      class="copy-btn"
+                      type="primary"
+                      size="small"
+                      plain
+                      @click="copyText(post.onlineUrl, '上线链接')"
+                    >
+                      点击复制
+                    </el-button>
+                  </div>
+                  <el-input
+                    v-if="editing"
+                    v-model="editForm.onlineUrl"
+                    placeholder="选填，如 https://www.xiaohongshu.com/explore/xxx"
+                    maxlength="500"
+                    show-word-limit
+                  />
+                  <template v-else>
+                    <a
+                      v-if="post.onlineUrl"
+                      class="online-link"
+                      :href="post.onlineUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {{ post.onlineUrl }}
+                    </a>
+                    <p v-else class="view-text view-empty-block">暂无上线链接</p>
+                  </template>
+                </div>
+
               </div>
             </div>
           </div>
@@ -518,6 +553,7 @@ interface PostView {
   images: string[]
   content: string
   products: string[]
+  onlineUrl: string
   createdAt: string
 }
 
@@ -581,6 +617,7 @@ const emptyPostView = (student: Student, period: Period): PostView => ({
   images: [],
   content: '',
   products: [],
+  onlineUrl: '',
   createdAt: ''
 })
 
@@ -795,6 +832,7 @@ const saveRewrite = async () => {
       is_hot: post.isHot,
       images: post.images,
       content: text,
+      online_url: post.onlineUrl,
       products: post.products,
       submit_password: submitPassword.value.trim()
     })
@@ -891,7 +929,7 @@ const onPreviewKeydown = (e: KeyboardEvent) => {
 const editing = ref(false)
 const savingEdit = ref(false)
 const deletingPost = ref(false)
-const editForm = reactive({ posterText: '', title: '', content: '' })
+const editForm = reactive({ posterText: '', title: '', content: '', onlineUrl: '' })
 
 const startEdit = () => {
   const post = selectedPost.value
@@ -902,6 +940,7 @@ const startEdit = () => {
   editForm.posterText = post.posterText
   editForm.title = post.title
   editForm.content = post.content
+  editForm.onlineUrl = post.onlineUrl
   editing.value = true
 }
 
@@ -932,6 +971,7 @@ const saveEdit = async () => {
       is_hot: post.isHot,
       images: post.images,
       content: editForm.content,
+      online_url: editForm.onlineUrl.trim(),
       products: post.products,
       submit_password: submitPassword.value.trim()
     })
@@ -1105,6 +1145,7 @@ const loadWeekday = async (weekday: Weekday) => {
       images: item.images || [],
       content: item.content || '',
       products: Array.isArray(item.products) ? item.products : [],
+      onlineUrl: item.online_url || '',
       createdAt: item.created_at || item.updated_at || ''
     }))
   } catch (error) {
@@ -1209,6 +1250,16 @@ useSEO({
 
 .edit-password-input {
   max-width: 190px;
+}
+
+.online-link {
+  display: inline-block;
+  max-width: 100%;
+  color: #3b5bdb;
+  font-size: 0.9rem;
+  word-break: break-all;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .footer-actions {

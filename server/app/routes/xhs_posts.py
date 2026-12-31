@@ -235,6 +235,9 @@ def save_post():
     post.title = (data.get('title') or '').strip()
     post.images = images_json
     post.content = (data.get('content') or '').strip()
+    # 上线链接为选填，未传该字段时保持原值（避免其它入口更新时被清空）
+    if 'online_url' in data:
+        post.online_url = (data.get('online_url') or '').strip() or None
     post.product = products_json
     post.is_hot = bool(data.get('is_hot', False))
 

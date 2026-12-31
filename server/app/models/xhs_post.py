@@ -43,6 +43,8 @@ class XhsPost(db.Model):
     images = db.Column(db.Text)
     # 文案
     content = db.Column(db.Text)
+    # 上线链接（发布后的笔记地址，选填）
+    online_url = db.Column(db.String(500))
     # 所挂商品：可多选，存为 JSON 数组字符串
     product = db.Column(db.Text)
     # 是否爆文
@@ -82,6 +84,7 @@ class XhsPost(db.Model):
                 normalize_upload_url(u, Config.PUBLIC_BASE_URL) for u in images
             ],
             'content': self.content or '',
+            'online_url': self.online_url or '',
             'products': products,
             'is_hot': bool(self.is_hot),
             'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S') if self.created_at else None,
