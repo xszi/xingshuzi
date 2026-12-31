@@ -61,11 +61,8 @@
               class="period-panel"
             >
               <div class="post-view">
-                <div class="post-view-top">
-                  <div class="best-time-tip">
-                    🕐 最佳发布时间：{{ periodTime(post.period) }}
-                  </div>
-                  <span v-if="post.isHot" class="hot-badge">🔥 爆文</span>
+                <div v-if="post.isHot" class="post-view-top">
+                  <span class="hot-badge">🔥 爆文</span>
                 </div>
 
                 <div class="view-item">
@@ -459,16 +456,7 @@ interface PostView {
   createdAt: string
 }
 
-// 各时段对应的最佳发布时间（仅用于提示，不再作为分类展示）
-const periodTimes: Record<Period, string> = {
-  morning: '7:30-8:30',
-  noon: '11:30-12:30',
-  evening: '19:30-21:00',
-  night: '21:30-22:30',
-  late_night: '22:30-23:30'
-}
 const periodOrder: Period[] = ['morning', 'noon', 'evening', 'night', 'late_night']
-const periodTime = (p: string) => periodTimes[p as Period] || ''
 
 const selectPeriod = (stu: Student, p: Period, event?: Event) => {
   student.value = stu
@@ -1153,11 +1141,6 @@ useSEO({
   margin-bottom: 1.25rem;
 }
 
-.post-view-top .best-time-tip {
-  margin-bottom: 0;
-  flex: 1;
-}
-
 .hot-badge {
   flex-shrink: 0;
   padding: 0.35rem 0.75rem;
@@ -1168,16 +1151,6 @@ useSEO({
   border-radius: 999px;
   white-space: nowrap;
   box-shadow: 0 2px 6px rgba(255, 36, 66, 0.3);
-}
-
-.best-time-tip {
-  margin-bottom: 1.25rem;
-  padding: 0.6rem 1rem;
-  background: #fff0f3;
-  border-left: 3px solid #ff2442;
-  border-radius: 4px;
-  color: #d81e06;
-  font-size: 0.9rem;
 }
 
 .view-item {
