@@ -29,18 +29,30 @@
           <div v-if="loading" class="panel-loading">加载中...</div>
 
           <div v-else class="period-tabs-wrap">
-            <div class="period-nav-scroll">
-              <button
-                v-for="post in group.posts"
-                :key="post.period"
-                type="button"
-                class="period-nav-item"
-                :class="{ 'is-active': periodForStudent(group.student) === post.period }"
-                @click="selectPeriod(group.student, post.period, $event)"
-              >
-                <span class="period-nav-name">{{ periodLabel(post.period) }}</span>
-                <span class="period-nav-time">{{ periodTime(post.period) }}</span>
-              </button>
+            <div class="timeline">
+              <template v-if="timelineGroups[group.student]?.length">
+                <div
+                  v-for="bucket in timelineGroups[group.student]"
+                  :key="bucket.date"
+                  class="timeline-bucket"
+                >
+                  <div class="timeline-date">{{ formatTimelineDate(bucket.date) }}</div>
+                  <button
+                    v-for="post in bucket.items"
+                    :key="post.period"
+                    type="button"
+                    class="timeline-item"
+                    :class="{ 'is-active': periodForStudent(group.student) === post.period }"
+                    @click="selectPeriod(group.student, post.period)"
+                  >
+                    <span class="timeline-dot" />
+                    <span class="timeline-time">{{ timelineTime(post) }}</span>
+                    <span class="timeline-period">{{ periodLabel(post.period) }}</span>
+                    <span class="timeline-title">{{ post.title || post.posterText || '未命名笔记' }}</span>
+                  </button>
+                </div>
+              </template>
+              <p v-else class="timeline-empty">本周该分类暂无已保存笔记</p>
             </div>
 
             <div
@@ -445,6 +457,7 @@ interface PostView {
   images: string[]
   content: string
   products: string[]
+  updatedAt: string
 }
 
 const periodLabels: Record<Period, string> = {
@@ -523,7 +536,8 @@ const emptyPostView = (student: Student, period: Period): PostView => ({
   isHot: false,
   images: [],
   content: '',
-  products: []
+  products: [],
+  updatedAt: ''
 })
 
 // 号别 × 五个时段始终展示，无数据时用空占位
@@ -538,6 +552,42 @@ const studentGroups = computed(() =>
     })
   }))
 )
+
+const CN_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+/** 日期分组标题：2026年12月23日 周三 */
+const formatTimelineDate = (date: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date
+  const dt = new Date(`${date}T00:00:00`)
+  if (Number.isNaN(dt.getTime())) return date
+  const [y, m, d] = date.split('-')
+  return `${y}年${Number(m)}月${Number(d)}日 ${CN_WEEKDAYS[dt.getDay()]}`
+}
+
+/** 时间轴上的保存时刻 HH:mm */
+const timelineTime = (post: PostView) => (post.updatedAt || '').slice(11, 16) || '--:--'
+
+const hasPostContent = (post: PostView) =>
+  Boolean(post.title.trim() || post.content.trim() || post.posterText.trim() || post.images.length)
+
+/** 各分类下的笔记按保存时间倒序、再按保存日期分组 */
+const timelineGroups = computed(() => {
+  const grouped: Record<string, { date: string; items: PostView[] }[]> = {}
+  for (const group of studentGroups.value) {
+    const buckets: { date: string; items: PostView[] }[] = []
+    const filled = group.posts
+      .filter(hasPostContent)
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+    for (const post of filled) {
+      const date = (post.updatedAt || '').slice(0, 10) || '未记录日期'
+      const last = buckets[buckets.length - 1]
+      if (last && last.date === date) last.items.push(post)
+      else buckets.push({ date, items: [post] })
+    }
+    grouped[group.student] = buckets
+  }
+  return grouped
+})
 
 const selectedPost = computed<PostView>(() => {
   const group = studentGroups.value.find((item) => item.student === student.value)
@@ -910,7 +960,8 @@ const loadWeekday = async (weekday: Weekday) => {
       isHot: Boolean(item.is_hot),
       images: item.images || [],
       content: item.content || '',
-      products: Array.isArray(item.products) ? item.products : []
+      products: Array.isArray(item.products) ? item.products : [],
+      updatedAt: item.updated_at || item.created_at || ''
     }))
   } catch (error) {
     console.error('加载内容失败', error)
@@ -1447,6 +1498,112 @@ useSEO({
 
 .period-tabs-wrap {
   margin-bottom: 0.5rem;
+}
+
+/* ───── 笔记时间轴（按保存日期分组、时间倒序） ───── */
+.timeline {
+  position: relative;
+  margin-bottom: 0.9rem;
+  padding-left: 0.9rem;
+}
+
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 0.28rem;
+  top: 0.4rem;
+  bottom: 0.4rem;
+  width: 2px;
+  background: linear-gradient(180deg, #e3e6f0, #eef0f7);
+  border-radius: 2px;
+}
+
+.timeline-bucket + .timeline-bucket {
+  margin-top: 0.65rem;
+}
+
+.timeline-date {
+  margin-bottom: 0.4rem;
+  color: #8b90a0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.timeline-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  margin-bottom: 0.4rem;
+  border: 1px solid #ebedf5;
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s, box-shadow 0.18s, background 0.18s;
+}
+
+.timeline-item:hover {
+  border-color: #c7cdf0;
+  box-shadow: 0 2px 8px rgba(96, 108, 200, 0.08);
+}
+
+.timeline-item.is-active {
+  border-color: #6a78e6;
+  background: #f5f6ff;
+  box-shadow: 0 3px 10px rgba(96, 108, 200, 0.14);
+}
+
+.timeline-dot {
+  position: absolute;
+  left: -0.85rem;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c9cee0;
+  border: 2px solid #fff;
+  box-sizing: content-box;
+}
+
+.timeline-item.is-active .timeline-dot {
+  background: #6a78e6;
+}
+
+.timeline-time {
+  flex: 0 0 auto;
+  color: #6a78e6;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-period {
+  flex: 0 0 auto;
+  padding: 0.1rem 0.4rem;
+  border-radius: 5px;
+  background: #eef0fb;
+  color: #5b66c4;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.timeline-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #4d5566;
+  font-size: 0.86rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline-empty {
+  margin: 0 0 0.6rem;
+  color: #a3a8b8;
+  font-size: 0.85rem;
 }
 
 /* 时段标签：横向滑动，手指左右划即可 */
