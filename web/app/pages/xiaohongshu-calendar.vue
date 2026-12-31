@@ -48,6 +48,12 @@
                     <span class="timeline-dot" />
                     <span class="timeline-time">{{ timelineTime(post) }}</span>
                     <span class="timeline-title">{{ post.title || post.posterText || '未命名笔记' }}</span>
+                    <span
+                      class="status-badge"
+                      :class="post.onlineUrl ? 'is-published' : 'is-pending'"
+                    >
+                      {{ post.onlineUrl ? '已发布' : '待发布' }}
+                    </span>
                   </button>
                 </div>
               </template>
@@ -61,8 +67,14 @@
               class="period-panel"
             >
               <div class="post-view">
-                <div v-if="post.isHot" class="post-view-top">
-                  <span class="hot-badge">🔥 爆文</span>
+                <div class="post-view-top">
+                  <span
+                    class="status-badge"
+                    :class="post.onlineUrl ? 'is-published' : 'is-pending'"
+                  >
+                    {{ post.onlineUrl ? '✅ 已发布' : '⏳ 待发布' }}
+                  </span>
+                  <span v-if="post.isHot" class="hot-badge">🔥 爆文</span>
                 </div>
 
                 <div class="view-item">
@@ -1250,6 +1262,25 @@ useSEO({
 
 .edit-password-input {
   max-width: 190px;
+}
+
+.status-badge {
+  flex: 0 0 auto;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-badge.is-published {
+  background: #e7f7ec;
+  color: #1f9254;
+}
+
+.status-badge.is-pending {
+  background: #f1f2f6;
+  color: #8b90a0;
 }
 
 .online-link {
