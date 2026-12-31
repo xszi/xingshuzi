@@ -31,17 +31,6 @@
         </el-form-item>
 
         <div class="selector-row">
-          <el-form-item label="周几" required>
-            <el-select v-model="weekday" placeholder="选择星期" class="field-full">
-              <el-option
-                v-for="opt in WEEKDAY_OPTIONS"
-                :key="opt.value"
-                :label="opt.label"
-                :value="opt.value"
-              />
-            </el-select>
-          </el-form-item>
-
           <el-form-item label="号别" required>
             <el-select v-model="student" placeholder="选择账号" class="field-full">
               <el-option
@@ -52,25 +41,9 @@
               />
             </el-select>
           </el-form-item>
-
-          <el-form-item label="发布时间段" required>
-            <el-select v-model="period" placeholder="选择时段" class="field-full">
-              <el-option
-                v-for="opt in PERIOD_OPTIONS"
-                :key="opt.value"
-                :label="`${opt.label}（${opt.time}）`"
-                :value="opt.value"
-              />
-            </el-select>
-          </el-form-item>
         </div>
 
-        <div v-if="slotLoading" class="slot-loading">正在加载该时段已有内容...</div>
-
-        <div v-else class="best-time-tip">
-          🕐 最佳发布时间：{{ periodLabel(period) }} {{ periodTime(period) }}
-          <span v-if="form.id" class="exists-tag">已有安排，提交将更新</span>
-        </div>
+        <div v-if="slotLoading" class="slot-loading">正在加载已有内容...</div>
 
         <div class="form-row">
           <el-form-item label="大字报文字">
@@ -202,14 +175,10 @@ import {
   STUDENT_TABS
 } from '~/data/xhsStudents'
 import {
-  type Weekday,
-  WEEKDAY_OPTIONS
+  type Weekday
 } from '~/utils/xhsWeekday'
 import {
-  type Period,
-  PERIOD_OPTIONS,
-  periodLabel,
-  periodTime
+  type Period
 } from '~/utils/xhsPeriods'
 import {
   fetchXhsPostsByWeekday
@@ -242,6 +211,28 @@ const {
   period,
   scheduleLink
 } = useXhsScheduleFilters()
+
+// 不再让用户选择周几和时段：按保存时的实际时间自动归档
+const WEEKDAY_VALUES: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+
+/** 今天对应的周几 */
+const todayWeekday = (): Weekday => {
+  const idx = new Date().getDay()
+  return WEEKDAY_VALUES[(idx + 6) % 7]
+}
+
+/** 按当前时刻落到对应的发布时段 */
+const currentPeriod = (): Period => {
+  const h = new Date().getHours()
+  if (h < 11) return 'morning'
+  if (h < 19) return 'noon'
+  if (h < 21) return 'evening'
+  if (h < 22) return 'night'
+  return 'late_night'
+}
+
+weekday.value = todayWeekday()
+period.value = currentPeriod()
 
 const saving = ref(false)
 const slotLoading = ref(false)
@@ -390,7 +381,11 @@ const doRewrite = async () => {
   }
 }
 
-const handleSubmit = async () => {  if (!requireSubmitPassword()) return
+const handleSubmit = async () => {
+  if (!requireSubmitPassword()) return
+  // 保存时按当下时间自动归档到对应周几与时段
+  weekday.value = todayWeekday()
+  period.value = currentPeriod()
   saving.value = true
   rememberPassword()
   try {
@@ -511,17 +506,6 @@ const handleSubmit = async () => {  if (!requireSubmitPassword()) return
   padding: 0.75rem 0 1rem;
   color: #909399;
   font-size: 0.9rem;
-}
-
-.best-time-tip {
-  margin-bottom: 1rem;
-  padding: 0.6rem 0.85rem;
-  background: #fff0f3;
-  border-left: 3px solid #ff2442;
-  border-radius: 4px;
-  color: #d81e06;
-  font-size: 0.875rem;
-  line-height: 1.5;
 }
 
 .exists-tag {
