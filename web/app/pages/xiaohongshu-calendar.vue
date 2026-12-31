@@ -605,6 +605,8 @@ type Period = 'morning' | 'noon' | 'evening' | 'night' | 'late_night'
 
 interface PostView {
   id: number
+  // 记录自身的排期星期（与按创建日期分组的筛选星期可能不同，保存时必须用这个）
+  weekday: string
   student: Student
   period: Period
   posterText: string
@@ -672,6 +674,7 @@ const dayPosts = ref<PostView[]>([])
 
 const emptyPostView = (student: Student, period: Period): PostView => ({
   id: 0,
+  weekday: '',
   student,
   period,
   posterText: '',
@@ -936,7 +939,8 @@ const saveRewrite = async () => {
   savingRewrite.value = true
   try {
     const res = await publicApi.post<any>('/xhs-posts', {
-      weekday: weekday.value,
+      // 用记录自身的排期星期，避免按创建日期筛选的星期把它写到别的记录上
+      weekday: post.weekday || weekday.value,
       student: post.student,
       period: post.period,
       poster_text: post.posterText,
@@ -1131,7 +1135,8 @@ const saveEdit = async () => {
   savingEdit.value = true
   try {
     const res = await publicApi.post<any>('/xhs-posts', {
-      weekday: weekday.value,
+      // 用记录自身的排期星期，避免按创建日期筛选的星期把它写到别的记录上
+      weekday: post.weekday || weekday.value,
       student: post.student,
       period: post.period,
       poster_text: editForm.posterText,
@@ -1311,6 +1316,7 @@ const loadWeekday = async (_weekday: Weekday, force = false) => {
     const list = res.data || []
     dayPosts.value = list.map((item: any): PostView => ({
       id: item.id,
+      weekday: item.weekday || '',
       student: (item.student || 'a') as Student,
       period: item.period,
       posterText: item.poster_text || '',
