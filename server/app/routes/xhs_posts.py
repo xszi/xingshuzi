@@ -260,6 +260,19 @@ def delete_post(post_id):
     return jsonify({'code': 200, 'msg': '删除成功'})
 
 
+@xhs_posts_bp.route('/<int:post_id>/delete', methods=['POST'])
+@xhs_submit_auth
+def delete_post_with_password(post_id):
+    """删除某条发布内容（提交密码校验，供免登录的查看页使用）。"""
+    post = XhsPost.query.get(post_id)
+    if not post:
+        return jsonify({'code': 404, 'msg': '内容不存在'}), 404
+
+    db.session.delete(post)
+    db.session.commit()
+    return jsonify({'code': 200, 'msg': '删除成功'})
+
+
 @xhs_posts_bp.route('/submit-password', methods=['PUT'])
 @admin_required
 def change_submit_password():

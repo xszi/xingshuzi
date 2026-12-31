@@ -69,7 +69,7 @@
                   <div class="view-label-row">
                     <span class="view-label">大字报文字</span>
                     <el-button
-                      v-if="post.posterText"
+                      v-if="!editing && post.posterText"
                       class="copy-btn"
                       type="primary"
                       size="small"
@@ -79,22 +79,33 @@
                       点击复制
                     </el-button>
                   </div>
-                  <p
-                    v-if="post.posterText"
-                    class="view-text poster-text copyable"
-                    title="点击复制大字报文字"
-                    @click="copyText(post.posterText, '大字报文字')"
-                  >
-                    {{ post.posterText }}
-                  </p>
-                  <p v-else class="view-text view-empty-block">暂无大字报文字</p>
+                  <el-input
+                    v-if="editing"
+                    v-model="editForm.posterText"
+                    type="textarea"
+                    :autosize="{ minRows: 2, maxRows: 4 }"
+                    maxlength="50"
+                    show-word-limit
+                    placeholder="配图醒目短句，可换行"
+                  />
+                  <template v-else>
+                    <p
+                      v-if="post.posterText"
+                      class="view-text poster-text copyable"
+                      title="点击复制大字报文字"
+                      @click="copyText(post.posterText, '大字报文字')"
+                    >
+                      {{ post.posterText }}
+                    </p>
+                    <p v-else class="view-text view-empty-block">暂无大字报文字</p>
+                  </template>
                 </div>
 
                 <div class="view-item">
                   <div class="view-label-row">
                     <span class="view-label">标题</span>
                     <el-button
-                      v-if="post.title"
+                      v-if="!editing && post.title"
                       class="copy-btn"
                       type="primary"
                       size="small"
@@ -104,15 +115,26 @@
                       点击复制
                     </el-button>
                   </div>
-                  <p
-                    v-if="post.title"
-                    class="view-text title-text copyable"
-                    title="点击复制标题"
-                    @click="copyText(post.title, '标题')"
-                  >
-                    {{ post.title }}
-                  </p>
-                  <p v-else class="view-text view-empty-block">暂无标题</p>
+                  <el-input
+                    v-if="editing"
+                    v-model="editForm.title"
+                    type="textarea"
+                    :autosize="{ minRows: 1, maxRows: 3 }"
+                    maxlength="200"
+                    show-word-limit
+                    placeholder="笔记标题"
+                  />
+                  <template v-else>
+                    <p
+                      v-if="post.title"
+                      class="view-text title-text copyable"
+                      title="点击复制标题"
+                      @click="copyText(post.title, '标题')"
+                    >
+                      {{ post.title }}
+                    </p>
+                    <p v-else class="view-text view-empty-block">暂无标题</p>
+                  </template>
                 </div>
 
                 <div class="view-item">
@@ -155,7 +177,7 @@
                 <div class="view-item">
                   <div class="view-label-row">
                     <span class="view-label">文案</span>
-                    <div v-if="post.content" class="view-label-actions">
+                    <div v-if="!editing && post.content" class="view-label-actions">
                       <el-button
                         class="copy-btn"
                         type="primary"
@@ -176,15 +198,26 @@
                       </el-button>
                     </div>
                   </div>
-                  <p
-                    v-if="post.content"
-                    class="view-text view-content copyable"
-                    title="点击复制文案"
-                    @click="copyText(post.content, '文案')"
-                  >
-                    {{ post.content }}
-                  </p>
-                  <p v-else class="view-text view-empty-block">暂无文案</p>
+                  <el-input
+                    v-if="editing"
+                    v-model="editForm.content"
+                    type="textarea"
+                    :autosize="{ minRows: 8, maxRows: 24 }"
+                    maxlength="1000"
+                    show-word-limit
+                    placeholder="笔记正文"
+                  />
+                  <template v-else>
+                    <p
+                      v-if="post.content"
+                      class="view-text view-content copyable"
+                      title="点击复制文案"
+                      @click="copyText(post.content, '文案')"
+                    >
+                      {{ post.content }}
+                    </p>
+                    <p v-else class="view-text view-empty-block">暂无文案</p>
+                  </template>
                 </div>
 
               </div>
@@ -194,16 +227,48 @@
           <div class="push-draft-footer">
             <div class="push-draft-target">
               <span>当前：{{ studentLabel(selectedPost.student) }}</span>
-              <span v-if="!canPushDraft" class="push-draft-reason">{{ pushDisabledReason }}</span>
+              <el-input
+                v-model="submitPassword"
+                type="password"
+                size="small"
+                placeholder="提交密码"
+                show-password
+                class="edit-password-input"
+                @blur="rememberPassword"
+              />
             </div>
-            <el-button
-              type="primary"
-              :disabled="!canPushDraft || pushing"
-              :loading="pushing"
-              @click="openPushDraftDialog"
-            >
-              推送草稿
-            </el-button>
+            <div class="footer-actions">
+              <template v-if="editing">
+                <el-button :disabled="savingEdit || deletingPost" @click="cancelEdit">取消</el-button>
+                <el-button
+                  type="primary"
+                  :loading="savingEdit"
+                  :disabled="deletingPost"
+                  @click="saveEdit"
+                >
+                  保存
+                </el-button>
+              </template>
+              <template v-else>
+                <el-button
+                  type="primary"
+                  plain
+                  :disabled="!selectedPost.id"
+                  @click="startEdit"
+                >
+                  编辑
+                </el-button>
+                <el-button
+                  type="danger"
+                  plain
+                  :disabled="!selectedPost.id"
+                  :loading="deletingPost"
+                  @click="handleDelete"
+                >
+                  删除
+                </el-button>
+              </template>
+            </div>
           </div>
         </div>
       </el-tab-pane>
@@ -422,7 +487,7 @@
 </template>
 
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   type Student,
   STUDENT_ORDER,
@@ -822,6 +887,105 @@ const onPreviewKeydown = (e: KeyboardEvent) => {
   else if (e.key === 'Escape') closeImagePreview()
 }
 
+// ───────── 编辑 / 删除 ─────────
+const editing = ref(false)
+const savingEdit = ref(false)
+const deletingPost = ref(false)
+const editForm = reactive({ posterText: '', title: '', content: '' })
+
+const startEdit = () => {
+  const post = selectedPost.value
+  if (!post.id) {
+    ElMessage.warning('当前没有可编辑的笔记')
+    return
+  }
+  editForm.posterText = post.posterText
+  editForm.title = post.title
+  editForm.content = post.content
+  editing.value = true
+}
+
+const cancelEdit = () => {
+  editing.value = false
+}
+
+// 切换到别的笔记时自动退出编辑，避免把内容存到错误的笔记上
+watch(() => selectedPost.value.id, () => {
+  editing.value = false
+})
+
+const saveEdit = async () => {
+  const post = selectedPost.value
+  if (!post.id || savingEdit.value) return
+  if (!submitPassword.value.trim()) {
+    ElMessage.warning('请先填写提交密码')
+    return
+  }
+  savingEdit.value = true
+  try {
+    const res = await publicApi.post<any>('/xhs-posts', {
+      weekday: weekday.value,
+      student: post.student,
+      period: post.period,
+      poster_text: editForm.posterText,
+      title: editForm.title,
+      is_hot: post.isHot,
+      images: post.images,
+      content: editForm.content,
+      products: post.products,
+      submit_password: submitPassword.value.trim()
+    })
+    if (res.code === 200) {
+      rememberPassword()
+      editing.value = false
+      ElMessage.success('已保存修改')
+      await loadWeekday(weekday.value)
+    } else {
+      ElMessage.error(res.msg || '保存失败')
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.data?.msg || '保存失败，请检查提交密码')
+  } finally {
+    savingEdit.value = false
+  }
+}
+
+const handleDelete = async () => {
+  const post = selectedPost.value
+  if (!post.id || deletingPost.value) return
+  try {
+    await ElMessageBox.confirm('删除后不可恢复，确认删除这条笔记吗？', '删除笔记', {
+      type: 'warning',
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
+  if (!submitPassword.value.trim()) {
+    ElMessage.warning('请先填写提交密码')
+    return
+  }
+  deletingPost.value = true
+  try {
+    const res = await publicApi.post<any>(`/xhs-posts/${post.id}/delete`, {
+      submit_password: submitPassword.value.trim()
+    })
+    if (res.code === 200) {
+      rememberPassword()
+      editing.value = false
+      ElMessage.success('已删除')
+      await loadWeekday(weekday.value)
+    } else {
+      ElMessage.error(res.msg || '删除失败')
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.data?.msg || '删除失败，请检查提交密码')
+  } finally {
+    deletingPost.value = false
+  }
+}
+
 // ───────── 一键下载全部配图 ─────────
 const downloadingImages = ref(false)
 
@@ -1041,6 +1205,17 @@ useSEO({
   gap: 0.3rem;
   color: #667085;
   font-size: 0.9rem;
+}
+
+.edit-password-input {
+  max-width: 190px;
+}
+
+.footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
 }
 
 .push-draft-reason {
