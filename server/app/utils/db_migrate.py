@@ -49,6 +49,23 @@ def ensure_xhs_posts_schema(db):
             print('[migrate] Added column xhs_posts.online_url')
             columns.add('online_url')
 
+        if 'submitted_at' not in columns:
+            db.session.execute(text(
+                "ALTER TABLE xhs_posts "
+                "ADD COLUMN submitted_at datetime DEFAULT NULL "
+                "COMMENT '内容提交到本项目的时间（UTC）' AFTER created_at"
+            ))
+            db.session.commit()
+            print('[migrate] Added column xhs_posts.submitted_at')
+            columns.add('submitted_at')
+            # 历史数据没有提交时间，用最后一次更新时间近似回填
+            db.session.execute(text(
+                "UPDATE xhs_posts SET submitted_at = COALESCE(updated_at, created_at) "
+                "WHERE submitted_at IS NULL"
+            ))
+            db.session.commit()
+            print('[migrate] Backfilled xhs_posts.submitted_at from updated_at')
+
         for metric in ('views', 'likes', 'comments'):
             if metric not in columns:
                 db.session.execute(text(

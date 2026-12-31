@@ -620,6 +620,8 @@ interface PostView {
   likes: number
   comments: number
   createdAt: string
+  // 内容提交到本项目的时间（已转北京时间），时间轴展示与排序都用它
+  submittedAt: string
 }
 
 const periodOrder: Period[] = ['morning', 'noon', 'evening', 'night', 'late_night']
@@ -687,15 +689,16 @@ const emptyPostView = (student: Student, period: Period): PostView => ({
   views: 0,
   likes: 0,
   comments: 0,
-  createdAt: ''
+  createdAt: '',
+  submittedAt: ''
 })
 
 // 号别 × 五个时段始终展示，无数据时用空占位
-// 只取「创建日期落在当前所选周几」的笔记，避免按排期字段错位
+// 只取「提交时间落在当前所选周几」的笔记，避免按排期字段错位
 const postsInSelectedWeekday = computed(() => {
   const current = weekday.value
   return dayPosts.value.filter((post) => {
-    const date = (post.createdAt || '').slice(0, 10)
+    const date = (post.submittedAt || '').slice(0, 10)
     return Boolean(date) && weekdayFromDate(date) === current
   })
 })
@@ -712,6 +715,15 @@ const studentGroups = computed(() =>
   }))
 )
 
+/** 后端时间戳是 UTC（datetime.utcnow），统一转成北京时间再展示与归类 */
+const toBeijing = (ts: string) => {
+  const m = (ts || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/)
+  if (!m) return ts || ''
+  const utcMs = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])
+  const dt = new Date(utcMs + 8 * 60 * 60 * 1000)
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')} ${String(dt.getUTCHours()).padStart(2, '0')}:${String(dt.getUTCMinutes()).padStart(2, '0')}:${String(dt.getUTCSeconds()).padStart(2, '0')}`
+}
+
 /** 日期分组标题：2026年12月23日（不显示星期，避免与上方筛选的周几混淆） */
 const formatTimelineDate = (date: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date
@@ -719,22 +731,22 @@ const formatTimelineDate = (date: string) => {
   return `${y}年${Number(m)}月${Number(d)}日`
 }
 
-/** 时间轴上的创建时刻 HH:mm */
-const timelineTime = (post: PostView) => (post.createdAt || '').slice(11, 16) || '--:--'
+/** 时间轴上的提交时刻 HH:mm（北京时间） */
+const timelineTime = (post: PostView) => (post.submittedAt || '').slice(11, 16) || '--:--'
 
 const hasPostContent = (post: PostView) =>
   Boolean(post.title.trim() || post.content.trim() || post.posterText.trim() || post.images.length)
 
-/** 各分类下的全部笔记按创建时间倒序、再按创建日期分组（不再受时段唯一限制） */
+/** 各分类下的全部笔记按提交时间倒序、再按提交日期分组（不再受时段唯一限制） */
 const timelineGroups = computed(() => {
   const grouped: Record<string, { date: string; items: PostView[] }[]> = {}
   for (const name of studentOrder) {
     const buckets: { date: string; items: PostView[] }[] = []
     const filled = postsInSelectedWeekday.value
       .filter((post) => post.student === name && hasPostContent(post))
-      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+      .sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''))
     for (const post of filled) {
-      const date = (post.createdAt || '').slice(0, 10) || '未记录日期'
+      const date = (post.submittedAt || '').slice(0, 10) || '未记录日期'
       const last = buckets[buckets.length - 1]
       if (last && last.date === date) last.items.push(post)
       else buckets.push({ date, items: [post] })
@@ -750,7 +762,7 @@ const activePostId = ref<number | null>(null)
 const studentWeekdayPosts = computed(() =>
   postsInSelectedWeekday.value
     .filter((post) => post.student === student.value)
-    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+    .sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''))
 )
 
 const selectedPost = computed<PostView>(() => {
@@ -1329,7 +1341,8 @@ const loadWeekday = async (_weekday: Weekday, force = false) => {
       views: Number(item.views || 0),
       likes: Number(item.likes || 0),
       comments: Number(item.comments || 0),
-      createdAt: item.created_at || item.updated_at || ''
+      createdAt: item.created_at || item.updated_at || '',
+      submittedAt: toBeijing(item.submitted_at || item.updated_at || item.created_at || '')
     }))
     postsLoaded.value = true
   } catch (error) {

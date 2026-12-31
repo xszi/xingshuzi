@@ -233,14 +233,25 @@ def save_post():
     post = XhsPost.query.filter_by(
         weekday=weekday, student=student, period=period
     ).first()
+    is_new = post is None
     if post is None:
         post = XhsPost(weekday=weekday, student=student, period=period)
         db.session.add(post)
+
+    # 记录修改前的内容字段，用于判断这次是不是一次真正的「提交」
+    prev_content = (post.poster_text, post.title, post.images, post.content)
 
     post.poster_text = (data.get('poster_text') or '').strip()
     post.title = (data.get('title') or '').strip()
     post.images = images_json
     post.content = (data.get('content') or '').strip()
+
+    # 提交时间：新建、来自「添加发布安排」页、或内容确有变化时刷新；
+    # 只改上线链接/互动数据不刷新，保证时间轴排序反映内容提交时间
+    content_changed = prev_content != (post.poster_text, post.title, post.images, post.content)
+    if is_new or data.get('from_schedule') or content_changed:
+        post.submitted_at = datetime.utcnow()
+
     # 上线链接为选填，未传该字段时保持原值（避免其它入口更新时被清空）
     if 'online_url' in data:
         post.online_url = (data.get('online_url') or '').strip() or None

@@ -55,6 +55,8 @@ class XhsPost(db.Model):
     is_hot = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    # 内容提交到本项目的时间（UTC）：新建或内容有变更时刷新，仅改互动数据不刷新
+    submitted_at = db.Column(db.DateTime, nullable=True)
 
     __table_args__ = (
         db.UniqueConstraint('weekday', 'student', 'period', name='uq_weekday_student_period'),
@@ -95,5 +97,6 @@ class XhsPost(db.Model):
             'products': products,
             'is_hot': bool(self.is_hot),
             'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S') if self.created_at else None,
-            'updated_at': self.updated_at.strftime('%Y-%m-%d %H:%M:%S') if self.updated_at else None
+            'updated_at': self.updated_at.strftime('%Y-%m-%d %H:%M:%S') if self.updated_at else None,
+            'submitted_at': self.submitted_at.strftime('%Y-%m-%d %H:%M:%S') if self.submitted_at else None
         }

@@ -399,7 +399,9 @@ const handleSubmit = async () => {
       images: form.images,
       content: form.content,
       products: form.products,
-      submit_password: submitPassword.value
+      submit_password: submitPassword.value,
+      // 来自「添加发布安排」页 = 一次新提交，后端据此刷新提交时间
+      from_schedule: true
     }
     const res = await publicApi.post<any>('/xhs-posts', body)
     if (res.code === 200) {
