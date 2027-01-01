@@ -55,9 +55,9 @@
                     </span>
                     <span
                       class="status-badge"
-                      :class="post.onlineUrl ? 'is-published' : 'is-pending'"
+                      :class="post.isPublished ? 'is-published' : 'is-pending'"
                     >
-                      {{ post.onlineUrl ? '已发布' : '未发布' }}
+                      {{ post.isPublished ? '已发布' : '未发布' }}
                     </span>
                   </button>
                 </div>
@@ -73,11 +73,20 @@
             >
               <div class="post-view">
                 <div class="post-view-top">
+                  <el-switch
+                    v-if="editing"
+                    v-model="editForm.isPublished"
+                    active-text="已发布"
+                    inactive-text="未发布"
+                    inline-prompt
+                    style="--el-switch-on-color: #22c55e"
+                  />
                   <span
+                    v-else
                     class="status-badge"
-                    :class="post.onlineUrl ? 'is-published' : 'is-pending'"
+                    :class="post.isPublished ? 'is-published' : 'is-pending'"
                   >
-                    {{ post.onlineUrl ? '已发布' : '未发布' }}
+                    {{ post.isPublished ? '已发布' : '未发布' }}
                   </span>
                 </div>
 
@@ -616,6 +625,7 @@ interface PostView {
   content: string
   products: string[]
   onlineUrl: string
+  isPublished: boolean
   views: number
   likes: number
   comments: number
@@ -686,6 +696,7 @@ const emptyPostView = (student: Student, period: Period): PostView => ({
   content: '',
   products: [],
   onlineUrl: '',
+  isPublished: false,
   views: 0,
   likes: 0,
   comments: 0,
@@ -1062,6 +1073,7 @@ const editForm = reactive({
   title: '',
   content: '',
   onlineUrl: '',
+  isPublished: false,
   images: [] as string[],
   views: 0,
   likes: 0,
@@ -1121,6 +1133,7 @@ const startEdit = () => {
   editForm.title = post.title
   editForm.content = post.content
   editForm.onlineUrl = post.onlineUrl
+  editForm.isPublished = post.isPublished
   editForm.images = [...post.images]
   editForm.views = post.views
   editForm.likes = post.likes
@@ -1157,6 +1170,7 @@ const saveEdit = async () => {
       images: editForm.images,
       content: editForm.content,
       online_url: editForm.onlineUrl.trim(),
+      is_published: editForm.isPublished,
       views: Number(editForm.views) || 0,
       likes: Number(editForm.likes) || 0,
       comments: Number(editForm.comments) || 0,
@@ -1338,6 +1352,7 @@ const loadWeekday = async (_weekday: Weekday, force = false) => {
       content: item.content || '',
       products: Array.isArray(item.products) ? item.products : [],
       onlineUrl: item.online_url || '',
+      isPublished: Boolean(item.is_published),
       views: Number(item.views || 0),
       likes: Number(item.likes || 0),
       comments: Number(item.comments || 0),

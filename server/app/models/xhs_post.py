@@ -45,6 +45,8 @@ class XhsPost(db.Model):
     content = db.Column(db.Text)
     # 上线链接（发布后的笔记地址，选填）
     online_url = db.Column(db.String(500))
+    # 发布状态：由编辑时的开关直接控制（不再依赖是否填写上线链接）
+    is_published = db.Column(db.Boolean, nullable=False, default=False)
     # 互动数据（选填，手动维护）
     views = db.Column(db.Integer, nullable=False, default=0)
     likes = db.Column(db.Integer, nullable=False, default=0)
@@ -91,6 +93,7 @@ class XhsPost(db.Model):
             ],
             'content': self.content or '',
             'online_url': self.online_url or '',
+            'is_published': bool(self.is_published),
             'views': int(self.views or 0),
             'likes': int(self.likes or 0),
             'comments': int(self.comments or 0),

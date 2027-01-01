@@ -252,6 +252,10 @@ def save_post():
     if 'online_url' in data:
         post.online_url = (data.get('online_url') or '').strip() or None
 
+    # 发布状态由开关直接控制，未传时保持原值
+    if 'is_published' in data:
+        post.is_published = bool(data.get('is_published'))
+
     # 互动数据为选填，未传时保持原值
     for metric in ('views', 'likes', 'comments'):
         if metric in data:

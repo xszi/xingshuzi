@@ -66,6 +66,23 @@ def ensure_xhs_posts_schema(db):
             db.session.commit()
             print('[migrate] Backfilled xhs_posts.submitted_at from updated_at')
 
+        if 'is_published' not in columns:
+            db.session.execute(text(
+                "ALTER TABLE xhs_posts "
+                "ADD COLUMN is_published tinyint(1) NOT NULL DEFAULT 0 "
+                "COMMENT '发布状态：1 已发布 / 0 未发布' AFTER online_url"
+            ))
+            db.session.commit()
+            print('[migrate] Added column xhs_posts.is_published')
+            columns.add('is_published')
+            # 历史数据沿用原规则：填了上线链接即视为已发布
+            db.session.execute(text(
+                "UPDATE xhs_posts SET is_published = 1 "
+                "WHERE online_url IS NOT NULL AND online_url <> ''"
+            ))
+            db.session.commit()
+            print('[migrate] Backfilled xhs_posts.is_published from online_url')
+
         for metric in ('views', 'likes', 'comments'):
             if metric not in columns:
                 db.session.execute(text(
