@@ -2,7 +2,10 @@
   <div class="calendar-page">
     <div class="page-header">
       <h2 class="page-title">发小红书安排</h2>
-      <NuxtLink to="/xhs-schedule" class="header-link">添加发布安排</NuxtLink>
+      <div class="header-actions">
+        <NuxtLink to="/xiaohongshu-inbox" class="header-link">待分类 / 收藏</NuxtLink>
+        <NuxtLink to="/xhs-schedule" class="header-link">添加发布安排</NuxtLink>
+      </div>
     </div>
 
     <el-tabs
@@ -962,6 +965,8 @@ const saveRewrite = async () => {
   savingRewrite.value = true
   try {
     const res = await publicApi.post<any>('/xhs-posts', {
+      // 按 id 精确更新，避免同槽位有多条笔记时改错
+      id: post.id,
       // 用记录自身的排期星期，避免按创建日期筛选的星期把它写到别的记录上
       weekday: post.weekday || weekday.value,
       student: post.student,
@@ -1160,6 +1165,8 @@ const saveEdit = async () => {
   savingEdit.value = true
   try {
     const res = await publicApi.post<any>('/xhs-posts', {
+      // 按 id 精确更新，避免同槽位有多条笔记时改错
+      id: post.id,
       // 用记录自身的排期星期，避免按创建日期筛选的星期把它写到别的记录上
       weekday: post.weekday || weekday.value,
       student: post.student,
@@ -1420,6 +1427,12 @@ useSEO({
   white-space: nowrap;
   flex-shrink: 0;
   padding-bottom: 0.35rem;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
 }
 
 .header-link:hover {

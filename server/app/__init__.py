@@ -41,10 +41,16 @@ def create_app():
 
     # 启动时自动补齐数据库字段（避免部署后历史数据读不出）
     with app.app_context():
-        from app.utils.db_migrate import ensure_xhs_posts_schema, ensure_app_settings_schema, ensure_xhs_push_queue_schema
+        from app.utils.db_migrate import (
+            ensure_xhs_posts_schema,
+            ensure_app_settings_schema,
+            ensure_xhs_push_queue_schema,
+            ensure_xhs_links_schema,
+        )
         ensure_xhs_posts_schema(db)
         ensure_app_settings_schema(db)
         ensure_xhs_push_queue_schema(db)
+        ensure_xhs_links_schema(db)
 
     # Register blueprints
     from app.routes.auth import auth_bp
@@ -54,6 +60,7 @@ def create_app():
     from app.routes.books import books_bp
     from app.routes.products import products_bp
     from app.routes.xhs_posts import xhs_posts_bp
+    from app.routes.xhs_links import xhs_links_bp
 
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
     app.register_blueprint(home_bp, url_prefix='/api/home')
@@ -62,6 +69,7 @@ def create_app():
     app.register_blueprint(books_bp, url_prefix='/api/books')
     app.register_blueprint(products_bp, url_prefix='/api/products')
     app.register_blueprint(xhs_posts_bp, url_prefix='/api/xhs-posts')
+    app.register_blueprint(xhs_links_bp, url_prefix='/api/xhs-links')
 
     # 提供上传文件的访问：/uploads/<path>
     @app.route('/uploads/<path:filename>')

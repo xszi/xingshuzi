@@ -19,22 +19,23 @@ PRODUCTS = ('考研', '雅思', '六级', '四级', '小学语法学习纸')
 
 
 class XhsPost(db.Model):
-    """小红书发布内容：每条记录对应某个星期某位同学某个时段的一篇内容。
+    """小红书笔记：新入库的笔记先进入「待分类」（三个维度为空），
 
-    通过 (weekday, student, period) 唯一约束，
-    保证每个星期每位同学每个时段只有一篇（每周循环使用）。
+    之后由人工指定 号别 + 周几，时段按提交时间自动推断。
     """
     __tablename__ = 'xhs_posts'
 
     id = db.Column(db.Integer, primary_key=True)
-    # 星期：mon(周一) ~ sun(周日)
-    weekday = db.Column(db.String(10), nullable=False, default='mon')
+    # 待分类标记：为 1 时 weekday/student/period 均为空，等待人工归类
+    is_unclassified = db.Column(db.Boolean, nullable=False, default=False, index=True)
+    # 星期：mon(周一) ~ sun(周日)，待分类时为空
+    weekday = db.Column(db.String(10), nullable=True)
     # 遗留字段，不再作为业务维度
     post_date = db.Column(db.Date, nullable=True)
-    # 账号：a(号1) / b(号2) / c(号3) / d(号4)
-    student = db.Column(db.String(10), nullable=False, default='a')
-    # 时段：morning(早) / noon(中) / evening(傍晚) / night(晚)
-    period = db.Column(db.String(20), nullable=False)
+    # 账号：a / b / c / d / e / g / h，待分类时为空
+    student = db.Column(db.String(10), nullable=True)
+    # 时段：morning / noon / evening / night / late_night，待分类时为空
+    period = db.Column(db.String(20), nullable=True)
     # 大字报文字（配图上的醒目短句）
     poster_text = db.Column(db.String(200))
     # 标题
@@ -60,10 +61,6 @@ class XhsPost(db.Model):
     # 内容提交到本项目的时间（UTC）：新建或内容有变更时刷新，仅改互动数据不刷新
     submitted_at = db.Column(db.DateTime, nullable=True)
 
-    __table_args__ = (
-        db.UniqueConstraint('weekday', 'student', 'period', name='uq_weekday_student_period'),
-    )
-
     def to_dict(self):
         import json
         try:
@@ -82,10 +79,11 @@ class XhsPost(db.Model):
 
         return {
             'id': self.id,
-            'weekday': self.weekday or 'mon',
+            'is_unclassified': bool(self.is_unclassified),
+            'weekday': self.weekday or '',
             'post_date': self.post_date.strftime('%Y-%m-%d') if self.post_date else None,
-            'student': self.student or 'a',
-            'period': self.period,
+            'student': self.student or '',
+            'period': self.period or '',
             'poster_text': self.poster_text or '',
             'title': self.title or '',
             'images': [

@@ -83,6 +83,16 @@ def ensure_xhs_posts_schema(db):
             db.session.commit()
             print('[migrate] Backfilled xhs_posts.is_published from online_url')
 
+        if 'is_unclassified' not in columns:
+            db.session.execute(text(
+                "ALTER TABLE xhs_posts "
+                "ADD COLUMN is_unclassified tinyint(1) NOT NULL DEFAULT 0 "
+                "COMMENT '待分类：1 待人工指定号别与周几' AFTER id"
+            ))
+            db.session.commit()
+            print('[migrate] Added column xhs_posts.is_unclassified')
+            columns.add('is_unclassified')
+
         for metric in ('views', 'likes', 'comments'):
             if metric not in columns:
                 db.session.execute(text(
@@ -113,9 +123,6 @@ def ensure_xhs_posts_schema(db):
                 END
                 WHERE weekday IS NULL AND post_date IS NOT NULL
             """))
-            db.session.execute(text(
-                "UPDATE xhs_posts SET weekday = 'mon' WHERE weekday IS NULL"
-            ))
             db.session.commit()
             print('[migrate] Backfilled xhs_posts.weekday from post_date')
 
@@ -130,9 +137,25 @@ def ensure_xhs_posts_schema(db):
             db.session.commit()
             print('[migrate] Deduped xhs_posts by weekday/student/period')
 
+        # 待分类笔记允许三个维度为空，因此三个字段都要放开 NOT NULL
         if 'weekday' in columns:
             db.session.execute(text(
-                "ALTER TABLE xhs_posts MODIFY COLUMN weekday varchar(10) NOT NULL"
+                "ALTER TABLE xhs_posts MODIFY COLUMN weekday varchar(10) NULL "
+                "COMMENT '星期: mon~sun，待分类时为空'"
+            ))
+            db.session.commit()
+
+        if 'student' in columns:
+            db.session.execute(text(
+                "ALTER TABLE xhs_posts MODIFY COLUMN student varchar(10) NULL "
+                "COMMENT '账号: a/b/c/d/e/g/h，待分类时为空'"
+            ))
+            db.session.commit()
+
+        if 'period' in columns:
+            db.session.execute(text(
+                "ALTER TABLE xhs_posts MODIFY COLUMN period varchar(20) NULL "
+                "COMMENT '时段，待分类时为空'"
             ))
             db.session.commit()
 
@@ -153,18 +176,32 @@ def ensure_xhs_posts_schema(db):
             db.session.commit()
             print('[migrate] Dropped old index uq_date_student_period')
 
+        # 同一「周几 + 号别 + 时段」不再限制只能有一条：新流程下笔记是流水记录，
+        # 人工归类时允许同槽位存在多条
         inspector = inspect(db.engine)
-        if not _index_exists(inspector, 'xhs_posts', 'uq_weekday_student_period'):
+        if _index_exists(inspector, 'xhs_posts', 'uq_weekday_student_period'):
             db.session.execute(text(
-                "ALTER TABLE xhs_posts "
-                "ADD UNIQUE KEY uq_weekday_student_period (weekday, student, period)"
+                "ALTER TABLE xhs_posts DROP INDEX uq_weekday_student_period"
             ))
             db.session.commit()
-            print('[migrate] Added index uq_weekday_student_period')
+            print('[migrate] Dropped index uq_weekday_student_period')
 
     except Exception as e:
         db.session.rollback()
         print(f'[migrate] xhs_posts schema check failed: {e}')
+
+
+def ensure_xhs_links_schema(db):
+    """确保收藏链接表存在。"""
+    try:
+        from app.models.xhs_link import XhsCollectedLink  # noqa: F401
+        inspector = inspect(db.engine)
+        if 'xhs_collected_links' not in inspector.get_table_names():
+            db.create_all()
+            print('[migrate] Created table xhs_collected_links')
+    except Exception as e:
+        db.session.rollback()
+        print(f'[migrate] xhs_collected_links check failed: {e}')
 
 
 def ensure_app_settings_schema(db):

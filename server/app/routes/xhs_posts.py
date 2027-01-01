@@ -1,7 +1,7 @@
 import os
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from flask import Blueprint, jsonify, request, current_app
 from werkzeug.utils import secure_filename
@@ -30,6 +30,21 @@ def _parse_weekday(value):
     if value in WEEKDAYS:
         return value
     return None
+
+
+def _period_from_submitted(post):
+    """按提交时间（北京时间）推断时段：早上 <11 / 中午 <19 / 初晚 <21 / 中晚 <22 / 深晚"""
+    ts = post.submitted_at or post.created_at or datetime.utcnow()
+    hour = (ts + timedelta(hours=8)).hour
+    if hour < 11:
+        return 'morning'
+    if hour < 19:
+        return 'noon'
+    if hour < 21:
+        return 'evening'
+    if hour < 22:
+        return 'night'
+    return 'late_night'
 
 
 @xhs_posts_bp.route('/upload', methods=['POST'])
@@ -149,16 +164,28 @@ def push_post_draft(post_id):
 def get_posts_by_weekday():
     """获取发布内容。
 
-    查询参数: weekday=mon|tue|...|sun（缺省或 all 时返回全部）
+    查询参数:
+      weekday=mon|tue|...|sun（缺省或 all 时返回全部）
+      unclassified=1 时只返回「待分类」笔记
     """
+    raw_flag = request.args.get('unclassified', '').strip().lower()
+    if raw_flag in ('1', 'true', 'yes'):
+        posts = (
+            XhsPost.query
+            .filter_by(is_unclassified=True)
+            .order_by(XhsPost.submitted_at.desc(), XhsPost.id.desc())
+            .all()
+        )
+        return jsonify({'code': 200, 'msg': 'success', 'data': [p.to_dict() for p in posts]})
+
     raw = request.args.get('weekday', '').strip().lower()
     if raw in ('', 'all'):
-        posts = XhsPost.query.all()
+        posts = XhsPost.query.filter_by(is_unclassified=False).all()
     else:
         weekday = _parse_weekday(raw)
         if not weekday:
             return jsonify({'code': 400, 'msg': f'weekday 无效，需为 {list(WEEKDAYS)} 之一'}), 400
-        posts = XhsPost.query.filter_by(weekday=weekday).all()
+        posts = XhsPost.query.filter_by(weekday=weekday, is_unclassified=False).all()
 
     return jsonify({
         'code': 200,
@@ -172,6 +199,7 @@ def get_marked_weekdays():
     """返回已有发布内容的星期列表（按创建日期计算，用于打点）。"""
     rows = (
         XhsPost.query
+        .filter_by(is_unclassified=False)
         .with_entities(XhsPost.created_at)
         .all()
     )
@@ -194,23 +222,54 @@ def get_marked_days():
 @xhs_posts_bp.route('', methods=['POST'])
 @xhs_submit_auth
 def save_post():
-    """保存某个星期某位同学某时段的发布内容。
+    """保存笔记内容。
 
-    请求体: { weekday, student, period, poster_text, title, images, content, products }
+    请求体:
+      id                指定则更新该条（查看页/待分类页编辑）
+      unclassified=true 新建一条「待分类」笔记（号别、周几、时段都为空）
+      weekday/student/period 未传 unclassified 且未传 id 时按旧逻辑定位记录
+      其余: poster_text, title, images, content, online_url, is_published, views, likes, comments, products
     """
     data = request.get_json() or {}
 
-    weekday = _parse_weekday(str(data.get('weekday', '')).strip().lower())
-    if not weekday:
-        return jsonify({'code': 400, 'msg': f'weekday 无效，需为 {list(WEEKDAYS)} 之一'}), 400
+    post = None
+    raw_id = data.get('id')
+    if raw_id:
+        try:
+            post = db.session.get(XhsPost, int(raw_id))
+        except (TypeError, ValueError):
+            post = None
+        if post is None:
+            return jsonify({'code': 404, 'msg': '笔记不存在'}), 404
 
-    student = data.get('student', 'a')
-    if student not in STUDENTS:
-        return jsonify({'code': 400, 'msg': f'student 无效，需为 {list(STUDENTS)} 之一'}), 400
+    unclassified = bool(data.get('unclassified'))
+    is_new = False
 
-    period = data.get('period')
-    if period not in PERIODS:
-        return jsonify({'code': 400, 'msg': f'period 无效，需为 {list(PERIODS)} 之一'}), 400
+    if post is None and unclassified:
+        post = XhsPost(is_unclassified=True)
+        db.session.add(post)
+        is_new = True
+
+    if post is None:
+        weekday = _parse_weekday(str(data.get('weekday', '')).strip().lower())
+        if not weekday:
+            return jsonify({'code': 400, 'msg': f'weekday 无效，需为 {list(WEEKDAYS)} 之一'}), 400
+
+        student = data.get('student', 'a')
+        if student not in STUDENTS:
+            return jsonify({'code': 400, 'msg': f'student 无效，需为 {list(STUDENTS)} 之一'}), 400
+
+        period = data.get('period')
+        if period not in PERIODS:
+            return jsonify({'code': 400, 'msg': f'period 无效，需为 {list(PERIODS)} 之一'}), 400
+
+        post = XhsPost.query.filter_by(
+            weekday=weekday, student=student, period=period
+        ).first()
+        if post is None:
+            post = XhsPost(weekday=weekday, student=student, period=period)
+            db.session.add(post)
+            is_new = True
 
     images = data.get('images', [])
     if not isinstance(images, list):
@@ -229,14 +288,6 @@ def save_post():
         if invalid:
             return jsonify({'code': 400, 'msg': f'所挂商品包含无效项: {invalid}'}), 400
     products_json = json.dumps(products, ensure_ascii=False)
-
-    post = XhsPost.query.filter_by(
-        weekday=weekday, student=student, period=period
-    ).first()
-    is_new = post is None
-    if post is None:
-        post = XhsPost(weekday=weekday, student=student, period=period)
-        db.session.add(post)
 
     post.poster_text = (data.get('poster_text') or '').strip()
     post.title = (data.get('title') or '').strip()
@@ -273,6 +324,38 @@ def save_post():
         'msg': '保存成功',
         'data': post.to_dict()
     })
+
+
+@xhs_posts_bp.route('/<int:post_id>/classify', methods=['POST'])
+@xhs_submit_auth
+def classify_post(post_id):
+    """把一条待分类笔记归到「号别 + 周几」，时段按提交时间自动推断。
+
+    请求体: { student, weekday }
+    """
+    post = db.session.get(XhsPost, post_id)
+    if post is None:
+        return jsonify({'code': 404, 'msg': '笔记不存在'}), 404
+
+    data = request.get_json() or {}
+
+    student = data.get('student')
+    if student not in STUDENTS:
+        return jsonify({'code': 400, 'msg': f'号别无效，需为 {list(STUDENTS)} 之一'}), 400
+
+    weekday = _parse_weekday(str(data.get('weekday', '')).strip().lower())
+    if not weekday:
+        return jsonify({'code': 400, 'msg': f'星期无效，需为 {list(WEEKDAYS)} 之一'}), 400
+
+    post.student = student
+    post.weekday = weekday
+    raw_period = data.get('period')
+    post.period = raw_period if raw_period in PERIODS else _period_from_submitted(post)
+    post.is_unclassified = False
+
+    db.session.commit()
+
+    return jsonify({'code': 200, 'msg': '已归类', 'data': post.to_dict()})
 
 
 @xhs_posts_bp.route('/<int:post_id>', methods=['DELETE'])

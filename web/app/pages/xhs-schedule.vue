@@ -2,16 +2,19 @@
   <div class="schedule-page">
     <div class="page-header">
       <h2 class="page-title">添加发布安排</h2>
-      <NuxtLink :to="scheduleLink('/xiaohongshu-calendar')" class="back-link">
-        查看发布安排
-      </NuxtLink>
+      <div class="header-links">
+        <NuxtLink to="/xiaohongshu-inbox" class="back-link">待分类</NuxtLink>
+        <NuxtLink :to="scheduleLink('/xiaohongshu-calendar')" class="back-link">
+          查看发布安排
+        </NuxtLink>
+      </div>
     </div>
 
     <el-card shadow="never" class="tip-card">
       <el-alert
-        title="无需登录即可提交"
+        title="提交后进入「待分类」"
         type="info"
-        description="填写提交密码后即可保存发布安排。同一「星期 + 号次 + 时段」仅保留一条，重复提交会更新该条记录。"
+        description="填写提交密码后即可保存笔记内容。新提交的笔记不会自动归类，稍后到「待分类」页手动指定号别与周几即可。"
         :closable="false"
         show-icon
       />
@@ -29,21 +32,6 @@
             @blur="rememberPassword"
           />
         </el-form-item>
-
-        <div class="selector-row">
-          <el-form-item label="号别" required>
-            <el-select v-model="student" placeholder="选择账号" class="field-full">
-              <el-option
-                v-for="opt in STUDENT_TABS"
-                :key="opt.name"
-                :label="opt.label"
-                :value="opt.name"
-              />
-            </el-select>
-          </el-form-item>
-        </div>
-
-        <div v-if="slotLoading" class="slot-loading">正在加载已有内容...</div>
 
         <div class="form-row">
           <el-form-item label="大字报文字">
@@ -129,7 +117,7 @@
             :loading="saving"
             @click="handleSubmit"
           >
-            提交发布安排
+            提交到待分类
           </el-button>
         </div>
       </el-form>
@@ -170,19 +158,6 @@
 
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import {
-  type Student,
-  STUDENT_TABS
-} from '~/data/xhsStudents'
-import {
-  type Weekday
-} from '~/utils/xhsWeekday'
-import {
-  type Period
-} from '~/utils/xhsPeriods'
-import {
-  fetchXhsPostsByWeekday
-} from '~/utils/xhsPostsApi'
 import { publicApi } from '~/utils/publicApi'
 
 definePageMeta({
@@ -201,41 +176,11 @@ useHead({
   ]
 })
 
-const productOptions = ['考研', '雅思', '六级', '四级', '小学语法学习纸']
-
 const { submitPassword, rememberPassword } = useXhsSubmitPassword()
 
-const {
-  weekday,
-  student,
-  period,
-  scheduleLink
-} = useXhsScheduleFilters()
-
-// 不再让用户选择周几和时段：按保存时的实际时间自动归档
-const WEEKDAY_VALUES: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
-
-/** 今天对应的周几 */
-const todayWeekday = (): Weekday => {
-  const idx = new Date().getDay()
-  return WEEKDAY_VALUES[(idx + 6) % 7]
-}
-
-/** 按当前时刻落到对应的发布时段 */
-const currentPeriod = (): Period => {
-  const h = new Date().getHours()
-  if (h < 11) return 'morning'
-  if (h < 19) return 'noon'
-  if (h < 21) return 'evening'
-  if (h < 22) return 'night'
-  return 'late_night'
-}
-
-weekday.value = todayWeekday()
-period.value = currentPeriod()
+const { scheduleLink } = useXhsScheduleFilters()
 
 const saving = ref(false)
-const slotLoading = ref(false)
 const uploading = ref(false)
 const rewriting = ref(false)
 const rewriteVisible = ref(false)
@@ -274,40 +219,6 @@ const requireSubmitPassword = () => {
 const resetContent = () => {
   Object.assign(form, emptyForm())
 }
-
-const applyPost = (item: any) => {
-  const rawProducts = Array.isArray(item.products) ? item.products : []
-  Object.assign(form, {
-    id: item.id,
-    posterText: item.poster_text || '',
-    title: item.title || '',
-    isHot: Boolean(item.is_hot),
-    images: Array.isArray(item.images) ? [...item.images] : [],
-    content: item.content || '',
-    products: rawProducts.filter((x: string) => productOptions.includes(x))
-  })
-}
-
-const loadSlot = async () => {
-  slotLoading.value = true
-  resetContent()
-  try {
-    const list = await fetchXhsPostsByWeekday(weekday.value)
-    const hit = list.find(
-      (item) => item.student === student.value && item.period === period.value
-    )
-    if (hit) applyPost(hit)
-  } catch (error: any) {
-    console.error('加载失败', error)
-    ElMessage.error(error?.data?.msg || '加载该时段内容失败')
-  } finally {
-    slotLoading.value = false
-  }
-}
-
-watch([weekday, student, period], () => {
-  loadSlot()
-}, { immediate: true })
 
 const beforeUpload = (file: File) => {
   if (!requireSubmitPassword()) return false
@@ -383,16 +294,12 @@ const doRewrite = async () => {
 
 const handleSubmit = async () => {
   if (!requireSubmitPassword()) return
-  // 保存时按当下时间自动归档到对应周几与时段
-  weekday.value = todayWeekday()
-  period.value = currentPeriod()
   saving.value = true
   rememberPassword()
   try {
     const body = {
-      weekday: weekday.value,
-      student: student.value,
-      period: period.value,
+      // 新入库的笔记不自动归类，统一进入「待分类」
+      unclassified: true,
       poster_text: form.posterText,
       title: form.title,
       is_hot: form.isHot,
@@ -406,7 +313,8 @@ const handleSubmit = async () => {
     const res = await publicApi.post<any>('/xhs-posts', body)
     if (res.code === 200) {
       form.id = res.data?.id ?? form.id
-      ElMessage.success('发布安排已保存')
+      ElMessage.success('已提交，去「待分类」里指定号别和周几')
+      resetContent()
     } else {
       ElMessage.error(res.msg || '提交失败')
     }
@@ -468,6 +376,12 @@ const handleSubmit = async () => {
   font-size: 0.9rem;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.header-links {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
 }
 
 .back-link:hover {
